@@ -25,7 +25,7 @@ DB_USER=edufix GEMINI_API_KEY=test GEMINI_BASE_URL=http://localhost:9090 ./mvnw 
 FAKE_GEMINI_URL=http://localhost:9090 pytest tests/api
 ```
 
-То же самое делает GitHub Actions при каждом push.
+То же самое делает GitHub Actions при каждом push. Кроме того, он собирает оба образа, поднимает их вместе с базой и заглушкой и проходит все 9 тестов в браузере.
 
 ## Что проверяют тесты API
 
