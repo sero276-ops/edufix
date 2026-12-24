@@ -1,0 +1,24 @@
+spring:
+  datasource:
+    # Postgres, установленный через brew: пользователь = имя на маке, пароля нет
+    url: jdbc:postgresql://localhost:5432/edufix
+    username: dsskrms21
+    password: ""
+  sql:
+    init:
+      mode: always
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # заглушка, подставить настоящий Cognito User Pool ID
+          jwk-set-uri: https://cognito-idp.us-east-1.amazonaws.com/POOL_ID/.well-known/jwks.json
+
+app:
+  auth:
+    enabled: false   # true, когда будет настоящий Cognito
+
+gemini:
+  key: ${GEMINI_API_KEY:}
+  model: gemini-2.5-flash
+  fallback-model: gemini-2.5-flash-lite
