@@ -71,6 +71,7 @@ case "${1:-}" in
   check) check "${2:-}" ;;
   *) sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac
+(cd "$HOME" && rm -f edufix-results.zip && zip -qr edufix-results.zip edufix-results)
 echo
-echo "Результаты в папке ~/edufix-results. Скачать: Actions → Download file."
+echo "Скачать результаты: Actions → Download file, путь $HOME/edufix-results.zip"
 ls -1 "$RESULTS"
