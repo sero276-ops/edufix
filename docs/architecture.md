@@ -1,114 +1,114 @@
-# Архитектура
+# Architecture
 
-EduFix работает без серверов: пока никто не занимается, ничего не запущено и платить не за что. Всё, что видно на схемах, описано в `terraform/`.
+EduFix has no always-on servers: while nobody is studying, nothing runs and there is nothing to pay for. Everything in the diagrams is described in `terraform/`.
 
-## Схема
+## Diagram
 
-![Архитектура EduFix в AWS](diagrams/architecture.png)
+![EduFix architecture on AWS](diagrams/architecture.png)
 
-1. Ученик открывает адрес CloudFront. Другой адрес ему не нужен.
-2. Страницы приходят из закрытого бакета S3: читать его может лишь этот дистрибутив.
-3. Запросы `/api/*` CloudFront без кеша передаёт в API Gateway. Адрес один, поэтому CORS не нужен.
-4. API Gateway ограничивает частоту и вызывает Lambda с бэкендом на Spring Boot.
-5. Lambda читает и пишет Aurora DSQL. Пароля нет: вход по временному IAM-токену.
-6. К Gemini Lambda обращается по IPv6 через egress-only шлюз. Ключ берёт из Parameter Store.
+1. The student opens the CloudFront address and needs no other address.
+2. Pages come from a private S3 bucket that only this distribution can read.
+3. CloudFront passes `/api/*` requests to API Gateway without caching. The website and the API share one address, so CORS is not needed.
+4. API Gateway limits the request rate and invokes Lambda with the Spring Boot backend.
+5. Lambda reads and writes Aurora DSQL. There is no password: access uses a temporary IAM token.
+6. Lambda calls Gemini over IPv6 through an egress-only gateway. It takes the key from Parameter Store.
 
-Логи и метрики собирает CloudWatch, письма об авариях отправляет SNS, о расходах пишет AWS Budgets.
+CloudWatch collects logs and metrics, SNS sends incident emails, and AWS Budgets sends emails about spending.
 
-## Сервисы
+## Services
 
-| Сервис | Зачем | Главные настройки | Модуль |
+| Service | Purpose | Main settings | Module |
 |---|---|---|---|
-| CloudFront | Один адрес, HTTPS, кеш | HTTP/3, CSP и HSTS, функция для прямых ссылок | `frontend` |
-| S3 | Сборка сайта, архивы бэкенда, state | Публичный доступ закрыт, OAC | `frontend`, `api`, `bootstrap` |
-| API Gateway (HTTP API) | Вход для API | 20 запросов в секунду, для ИИ 2 | `api` |
-| Lambda | Бэкенд | Java 21, arm64, 1769 МБ, 29 с, SnapStart, псевдоним `live` | `api` |
-| Aurora DSQL | Попытки, ответы, задачи, подсказки | PostgreSQL-совместимая, вход по IAM | `database` |
-| SSM Parameter Store | Ключ Gemini | SecureString | `api` |
-| VPC | Сеть Lambda | 2 приватные подсети, egress-only шлюз, группа безопасности | `network` |
-| IAM | Права Lambda | 1 роль, 4 разрешения | `api` |
-| CloudWatch | Логи, метрики, алерты, дашборд | 6 алертов, логи 14 дней | `observability` |
-| SNS | Письма об авариях | 1 тема | `observability` |
-| AWS Budgets | Контроль расходов | 1 доллар в месяц | `observability` |
-| Gemini API (Google) | Распознавание и объяснения | `gemini-3.5-flash-lite`, запасная `gemini-3.8-flash` | внешний |
+| CloudFront | Single address, HTTPS, cache | HTTP/3, CSP and HSTS, a function for direct links | `frontend` |
+| S3 | Website build, backend archives, state | Public access blocked, OAC | `frontend`, `api`, `bootstrap` |
+| API Gateway (HTTP API) | Entry point for the API | 20 requests per second, 2 for AI | `api` |
+| Lambda | Backend | Java 21, arm64, 1769 MB, 29 s, SnapStart, `live` alias | `api` |
+| Aurora DSQL | Attempts, answers, problems, hints | PostgreSQL-compatible, IAM access | `database` |
+| SSM Parameter Store | Gemini key | SecureString | `api` |
+| VPC | Lambda network | 2 private subnets, egress-only gateway, security group | `network` |
+| IAM | Lambda permissions | 1 role, 4 permissions | `api` |
+| CloudWatch | Logs, metrics, alarms, dashboard | 6 alarms, logs kept for 14 days | `observability` |
+| SNS | Incident emails | 1 topic | `observability` |
+| AWS Budgets | Cost control | 1 dollar per month | `observability` |
+| Gemini API (Google) | Recognition and explanations | `gemini-3.5-flash-lite`, fallback `gemini-3.8-flash` | external |
 
-## Потоки данных
+## Data flows
 
-![Потоки данных](diagrams/data-flow.png)
+![Data flows](diagrams/data-flow.png)
 
-Картинку бэкенд не сохраняет: после распознавания остаётся только формула. Правильные ответы тестов хранятся в базе и в браузер не уходят.
+The backend does not save the picture: only the formula remains after recognition. Correct answers to the tests are stored in the database and are not sent to the browser.
 
-## Главный запрос по шагам
+## The main request step by step
 
-![Последовательность запроса подсказки](diagrams/sequence.png)
+![Sequence of a hint request](diagrams/sequence.png)
 
-API Gateway ждёт ответа 30 секунд. Поэтому на каждую модель отведено 12 секунд, а у Lambda предел 29.
+API Gateway waits for a response for 30 seconds. This is why each model gets 12 seconds and the Lambda limit is 29.
 
-## Решения
+## Decisions
 
-| Решение | Что ещё рассматривали | Почему так |
+| Decision | Alternatives | Reason |
 |---|---|---|
-| Lambda | EC2, ECS Fargate | Нагрузка скачет: перед контрольной много, ночью ноль. Платим только за вызовы |
-| Spring Boot в Lambda через Web Adapter | Переписать на Python | Код бэкенда остаётся обычным веб-приложением: запускается и локально, и в Lambda |
-| SnapStart | Постоянно прогретая Lambda | Spring долго стартует. Снимок убирает этот старт и для Java бесплатен |
-| Aurora DSQL | DynamoDB, RDS | Для анализа ошибок нужны JOIN и GROUP BY по трём таблицам, в DynamoDB их нет. RDS работает и стоит денег круглые сутки |
-| Своя VPC и egress-only шлюз | Lambda без VPC, NAT-шлюз | Группа безопасности ограничивает исходящие порты. Шлюз бесплатный, NAT берёт плату за каждый час |
-| Parameter Store | Secrets Manager, переменные Lambda | Бесплатно, шифруется KMS. В переменных Lambda ключ видел бы каждый, у кого есть доступ к консоли |
-| CloudFront перед API | Отдельный адрес API | Один домен: нет CORS, заголовки безопасности в одном месте |
-| Flash-Lite основной моделью | Flash | Бесплатно около 500 запросов в день против 20 |
+| Lambda | EC2, ECS Fargate | The load is uneven: high before school tests, zero at night. We pay only for calls |
+| Spring Boot in Lambda through Web Adapter | Rewrite in Python | The backend remains an ordinary web application that runs both locally and in Lambda |
+| SnapStart | An always-warm Lambda | Spring starts slowly. A snapshot removes this start and is free for Java |
+| Aurora DSQL | DynamoDB, RDS | Mistake analysis needs JOIN and GROUP BY over three tables, which DynamoDB does not have. RDS runs and costs money around the clock |
+| Own VPC and an egress-only gateway | Lambda without a VPC, a NAT gateway | The security group limits outbound ports. The gateway is free, NAT is charged for every hour |
+| Parameter Store | Secrets Manager, Lambda variables | Free, encrypted with KMS. In Lambda variables the key would be visible to everyone with console access |
+| CloudFront in front of the API | A separate API address | One domain: no CORS, security headers in one place |
+| Flash-Lite as the main model | Flash | About 500 free requests per day against 20 |
 
-## Что изменилось с первого плана
+## What changed from the first plan
 
-Первую схему команда нарисовала до того, как был написан код. Бэкенд потребовал изменений:
+The team drew the first diagram before the code was written. The backend required changes:
 
-| Было в плане | Стало | Причина |
+| In the plan | Now | Reason |
 |---|---|---|
-| Next.js | React и Vite | Нужна только статика, серверный рендеринг не используется |
-| Python в Lambda, пять функций | Java 21, одна функция | Бэкенд написан на Spring Boot. Пять функций стали контроллерами одного приложения |
-| DynamoDB | Aurora DSQL | Анализ ошибок требует SQL |
-| Загрузка картинок в S3 по временной ссылке | Картинка до 1 МБ прямо в запросе | Хранить рисунки не нужно: меньше данных и меньше шагов |
-| Secrets Manager | Parameter Store | То же шифрование бесплатно |
-| VPC на будущее, не используется | В ней работает Lambda | Сеть теперь решает задачу: закрыты входящие, ограничены исходящие |
+| Next.js | React and Vite | Only static files are needed, server rendering is not used |
+| Python in Lambda, five functions | Java 21, one function | The backend is written in Spring Boot. The five functions became controllers of one application |
+| DynamoDB | Aurora DSQL | Mistake analysis needs SQL |
+| Pictures uploaded to S3 through a temporary link | A picture of up to 1 MB in the request | Pictures do not have to be stored: less data and fewer steps |
+| Secrets Manager | Parameter Store | The same encryption for free |
+| A VPC for the future, not used | Lambda runs in it | The network now has a purpose: inbound traffic is closed, outbound traffic is limited |
 
-## Безопасность
+## Security
 
-**Права Lambda.** Одна роль, четыре разрешения:
+**Lambda permissions.** One role, four permissions:
 
-| Разрешение | На что | Зачем |
+| Permission | Resource | Purpose |
 |---|---|---|
-| `logs:CreateLogStream`, `logs:PutLogEvents` | Своя группа логов | Писать логи |
-| `dsql:DbConnect` | Свой кластер | Входить в базу под ролью `edufix_app` |
-| `ssm:GetParameter` | Один параметр | Читать ключ Gemini |
-| `ec2:*NetworkInterface*` и ещё три | Все интерфейсы: AWS не даёт сузить | Подключаться к VPC |
+| `logs:CreateLogStream`, `logs:PutLogEvents` | Its own log group | Write logs |
+| `dsql:DbConnect` | Its own cluster | Connect to the database as `edufix_app` |
+| `ssm:GetParameter` | One parameter | Read the Gemini key |
+| `ec2:*NetworkInterface*` and three more | All interfaces: AWS does not allow narrowing | Connect to the VPC |
 
-**Роль в базе.** `edufix_app` читает, добавляет и меняет строки. Создавать и удалять таблицы она не может.
+**Database role.** `edufix_app` reads, adds and changes rows. It cannot create or drop tables.
 
-**Сеть.** Входящих правил нет. Исходящие: только TCP 443 (Gemini, SSM) и 5432 (база) по IPv6. Группа безопасности по умолчанию закрыта полностью.
+**Network.** There are no inbound rules. Outbound: only TCP 443 (Gemini, SSM) and 5432 (database) over IPv6. The default security group is fully closed.
 
-**Секреты.** Ключ Gemini лежит в Parameter Store. В репозитории, переменных Lambda, плане и state его нет: параметр записан через `value_wo`. Паролей к базе не существует.
+**Secrets.** The Gemini key is in Parameter Store. It is not in the repository, the Lambda variables, the plan or the state: the parameter is written through `value_wo`. There are no database passwords.
 
-**Данные учеников.** Вместо имени и почты случайный UUID из браузера. Чужие задачи и попытки отвечают 404.
+**Student data.** A random UUID from the browser is used instead of a name and an email. Other people's problems and attempts return 404.
 
-**ИИ.** Защита от подмены инструкций: [ai-prompts.md](ai-prompts.md). От исчерпания квоты: лимит API Gateway, дневная квота на ученика и на сервис, алерт на 80%.
+**AI.** Protection from prompt injection: [ai-prompts.md](ai-prompts.md). Protection from quota exhaustion: the API Gateway limit, a daily quota per student and for the whole service, an alert at 80%.
 
-**Проверка кода.** Checkov: 119 проверок пройдено, 26 правил отключено с причиной в `.checkov.yaml`. Gitleaks ищет секреты в каждом push.
+**Code checks.** Checkov: 119 checks passed, 26 rules are disabled with a reason in `.checkov.yaml`. Gitleaks looks for secrets on every push.
 
-## Масштабирование и отказы
+## Scaling and failures
 
-| Что случилось | Что увидит ученик | Почему |
+| What happened | What the student sees | Why |
 |---|---|---|
-| Пришёл весь поток | Работает | Lambda, DSQL и CloudFront растут сами. Предел: 10 одновременных запусков Lambda в новом аккаунте, его поднимают заявкой |
-| Упала зона доступности | Работает | Подсети в двух зонах, DSQL хранит копии в нескольких зонах |
-| Основная модель недоступна | Подсказка придёт от запасной | `GeminiClient` |
-| Gemini недоступен целиком | «ИИ-сервис не ответил», тесты и анализ работают | ИИ нужен только репетитору |
-| Закончилась квота | Понятное сообщение, остальное работает | `AiQuota` |
-| Два ответа на одну попытку | Засчитан один | Транзакция и повтор при конфликте |
-| Неудачное обновление | Старая версия | Псевдоним `live` возвращают на прошлую версию |
-| Упал весь регион | Не работает | Копии в другом регионе нет |
+| A whole class came at once | It works | Lambda, DSQL and CloudFront scale by themselves. The limit is 10 concurrent Lambda executions in a new account; it is raised by request |
+| An availability zone failed | It works | The subnets are in two zones, DSQL keeps copies in several zones |
+| The main model is unavailable | The hint comes from the fallback | `GeminiClient` |
+| Gemini is completely unavailable | A message that the AI service did not answer; tests and analysis work | Only the tutor needs AI |
+| The quota is used up | A clear message, everything else works | `AiQuota` |
+| Two submissions of one attempt | One counts | A transaction and a retry on conflict |
+| A bad update | The old version | The `live` alias is returned to the previous version |
+| The whole region failed | It does not work | There is no copy in another region |
 
-## Ограничения
+## Limitations
 
-- Вход через Cognito готов в бэкенде, но не подключён: пока все пользователи гости, и с другого устройства прогресс не виден.
-- Ответы ИИ не проверяет математический движок, поэтому на них стоит метка «Не проверено».
-- Резервное копирование базы не настроено.
-- Тесты добавляются через SQL, экрана для преподавателя нет.
+- Login through Cognito is ready in the backend but not connected: all users are guests for now, and progress is not visible on another device.
+- AI answers are not checked by a math engine, so they carry the label “Not verified”.
+- Database backups are not configured.
+- Tests are added through SQL, there is no screen for a teacher.

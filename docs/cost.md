@@ -1,58 +1,70 @@
-# Стоимость
+# Cost
 
-Цены и лимиты проверены 24 декабря 2026 года, регион us-east-1.
+Prices and limits were checked on 24 December 2026 for the us-east-1 region.
 
-## Лимиты и прогноз
+## Limits, usage and forecast
 
-Допущения на одного ученика: 12 занятий в месяц, за занятие 60 запросов к API, 5 обращений к ИИ, 20 файлов сайта и 1 МБ трафика. Обычный запрос занимает Lambda на 60 мс, обращение к ИИ на 3 секунды, память 1769 МБ.
+Assumptions for one student: 12 sessions per month, and in each session 60 API requests, 5 AI requests, 20 website files and 1 MB of traffic. A regular request takes 60 ms of Lambda time, an AI request takes 3 seconds, memory is 1769 MB.
 
-| Сервис | Бесплатно в месяц | 100 учеников | 1000 учеников |
+| Service | Free per month | 100 students | 1000 students |
 |---|---|---|---|
-| Lambda, запросы | 1 млн | 78 тыс. (8%) | 780 тыс. (78%) |
-| Lambda, вычисления | 400 тыс. ГБ·с | 39 тыс. (10%) | 386 тыс. (96%) |
-| API Gateway | 1 млн, первые 12 месяцев | 78 тыс., без льготы $0,08 | 780 тыс., без льготы $0,78 |
-| Aurora DSQL | 100 тыс. DPU и 1 ГБ | до 11 тыс. DPU (11%) | до 111 тыс. DPU, $0,09 |
-| CloudFront | 10 млн запросов и 1 ТБ | 102 тыс. и 1,2 ГБ | 1 млн и 12 ГБ |
-| CloudWatch | 10 метрик, 10 алертов, 5 ГБ логов | 2, 6 и 0,1 ГБ | 2, 6 и 0,7 ГБ |
-| SSM Parameter Store | стандартные параметры бесплатны | 1 параметр | 1 параметр |
-| VPC, egress-only шлюз, IAM, Budgets | бесплатно | $0 | $0 |
-| Gemini 3.5 Flash-Lite | около 500 запросов в день | 200 в день (40%) | 2000 в день: нужен платный тариф, около $116 |
-| **Итого** | | **меньше $1** | **около $117, из них $116 Gemini** |
+| Lambda, requests | 1 million | 78 thousand (8%) | 780 thousand (78%) |
+| Lambda, compute | 400 thousand GB-s | 39 thousand (10%) | 386 thousand (96%) |
+| API Gateway | 1 million, first 12 months | 78 thousand, $0.08 without the benefit | 780 thousand, $0.78 without the benefit |
+| Aurora DSQL | 100 thousand DPU and 1 GB | up to 11 thousand DPU (11%) | up to 111 thousand DPU, $0.09 |
+| CloudFront | 10 million requests and 1 TB | 102 thousand and 1.2 GB | 1 million and 12 GB |
+| CloudWatch | 10 metrics, 10 alarms, 5 GB of logs | 2, 6 and 0.1 GB | 2, 6 and 0.7 GB |
+| SSM Parameter Store | standard parameters are free | 1 parameter | 1 parameter |
+| VPC, egress-only gateway, IAM, Budgets | free | $0 | $0 |
+| Gemini 3.5 Flash-Lite | about 500 requests per day | 200 per day (40%) | 2000 per day: a paid plan is needed, about $116 |
+| **Total** | | **less than $1** | **about $117, of which $116 is Gemini** |
 
-Для DSQL взята верхняя граница: один запрос к API приравнен к целой транзакции TPC-C, по которой AWS оценивает бесплатный лимит (100 тыс. DPU хватает примерно на 700 тыс. транзакций). Для Gemini: 600 входных и 700 выходных токенов на обращение, $0,30 и $2,50 за миллион.
+The number for DSQL is an upper bound: one API request is counted as a whole TPC-C transaction, which AWS uses to describe the free limit (100 thousand DPU are enough for about 700 thousand transactions). For Gemini: 600 input and 700 output tokens per request, $0.30 and $2.50 per million.
 
-Бесплатный лимит Gemini Google для каждого проекта показывает в AI Studio. Число 500 взято из замеров разработчиков, поэтому перед запуском его нужно сверить со своим проектом.
+Google shows the free Gemini limit of each project in AI Studio. The number 500 comes from measurements by developers, so compare it with your own project before the launch.
 
-## Настоящий расход
+## Actual usage
 
 ```bash
 src/deployment-scripts/usage.sh prod
 ```
 
-Скрипт берёт из CloudWatch расход с начала месяца по каждому сервису и показывает рядом бесплатный лимит. Сумму в долларах смотрите в консоли: **Billing and Cost Management → Bills**.
+The script takes the usage of every service since the beginning of the month from CloudWatch and shows the free limit next to it. The amount in dollars is in the console: **Billing and Cost Management → Bills**.
 
-## Что сделано, чтобы не платить
+Usage on 24 December 2026, the first day, including tests and the measurement:
 
-| Решение | Вместо | Экономия в месяц |
+| Service | Used | Free per month |
 |---|---|---|
-| Egress-only шлюз и IPv6 | NAT-шлюз | почасовая плата за шлюз круглые сутки |
-| Aurora DSQL, оплата за запросы | RDS, которая работает круглосуточно | цена постоянно включённого сервера |
-| SSM Parameter Store | Secrets Manager | плата за каждый секрет |
-| SnapStart | Постоянно прогретая Lambda | цена зарезервированной памяти |
-| Flash-Lite основной моделью | Обычная Flash | в 25 раз больше бесплатных запросов в день |
-| Сборки в S3 удаляются через 30 дней | Хранить все | место в S3 |
-| Логи 14 дней | Без срока | рост объёма логов |
+| Lambda, requests | 791 | 1 million |
+| Lambda, compute | 449 GB-s | 400 thousand GB-s |
+| API Gateway | 780 | 1 million |
+| Aurora DSQL | 69.1 DPU, 0.21 MB | 100 thousand DPU, 1 GB |
+| CloudFront | 1241 requests, 8.9 MB | 10 million requests, 1 TB |
+| CloudWatch logs | 0.43 MB | 5 GB |
+| Gemini | 131 requests | about 500 per day |
 
-## Защита от неожиданного счёта
+## What keeps the cost low
 
-1. API Gateway: не больше 20 запросов в секунду, для ИИ не больше 2.
-2. Своя дневная квота ИИ: 40 на ученика, 400 на весь сервис.
-3. Бюджет в 1 доллар с письмами на 50% и 100% и с прогнозом.
-4. Алерт на 80% дневной квоты ИИ.
+| Decision | Instead of | Monthly saving |
+|---|---|---|
+| Egress-only gateway and IPv6 | NAT gateway | the hourly charge for the gateway around the clock |
+| Aurora DSQL, paid per request | RDS that runs around the clock | the price of an always-on server |
+| SSM Parameter Store | Secrets Manager | the charge for each secret |
+| SnapStart | An always-warm Lambda | the price of reserved memory |
+| Flash-Lite as the main model | Regular Flash | 25 times more free requests per day |
+| Builds in S3 are deleted after 30 days | Keeping all of them | S3 storage |
+| Logs for 14 days | No limit | growing log storage |
 
-При 1000 учеников без платного Gemini сервис не разорит команду: после 400 обращений в день репетитор вежливо ответит, что лимит исчерпан, а тесты и анализ ошибок продолжат работать.
+## Protection from an unexpected bill
 
-## Источники цен
+1. API Gateway: at most 20 requests per second, at most 2 for AI.
+2. Our own daily AI quota: 40 per student, 400 for the whole service.
+3. A budget of 1 dollar with emails at 50% and 100% and a forecast.
+4. An alert at 80% of the daily AI quota.
+
+With 1000 students and no paid Gemini plan the service will not ruin the team: after 400 requests a day the tutor politely says that the limit is used up, and tests and mistake analysis keep working.
+
+## Price sources
 
 - Lambda: https://aws.amazon.com/lambda/pricing/
 - API Gateway: https://aws.amazon.com/api-gateway/pricing/

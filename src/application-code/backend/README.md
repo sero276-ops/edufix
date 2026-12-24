@@ -1,52 +1,52 @@
-# Бэкенд EduFix
+# EduFix backend
 
-Spring Boot 4, Java 21, JdbcClient без ORM. Локально работает с PostgreSQL 16, в AWS с Aurora DSQL.
+Spring Boot 4, Java 21, JdbcClient without an ORM. It runs with PostgreSQL 16 locally and with Aurora DSQL on AWS.
 
-| Класс | За что отвечает |
+| Class | Responsibility |
 |---|---|
-| `ExamController` | Тесты и прокторинг: старт, сигнал раз в 10 секунд, аннулирование, отправка |
-| `ProblemController` | Задачи: распознавание, создание, три уровня помощи |
-| `ProgressController` | Ошибки по темам |
-| `GeminiClient`, `Prompts` | Вызов модели с таймаутом и запасной моделью, тексты промптов |
-| `GeminiKey` | Ключ из переменной окружения или SSM Parameter Store |
-| `AiQuota` | Дневной лимит обращений к ИИ на ученика и на сервис |
-| `CurrentUser` | Кто делает запрос: JWT от Cognito или гость по `X-Guest-Id` |
-| `DbRetry` | Повтор при конфликте транзакций (ошибка 40001 в Aurora DSQL) |
+| `ExamController` | Tests and proctoring: start, a signal every 10 seconds, cancellation, submission |
+| `ProblemController` | Problems: recognition, creation, three levels of help |
+| `ProgressController` | Mistakes by topic |
+| `GeminiClient`, `Prompts` | Model calls with a timeout and a fallback model, prompt texts |
+| `GeminiKey` | The key from an environment variable or SSM Parameter Store |
+| `AiQuota` | Daily limit of AI requests per student and for the service |
+| `CurrentUser` | Who sends the request: a JWT from Cognito or a guest by `X-Guest-Id` |
+| `DbRetry` | Retry on a transaction conflict (error 40001 in Aurora DSQL) |
 
-## Запуск
+## Running
 
 ```bash
-docker compose up -d        # из корня репозитория
-DB_USER=edufix GEMINI_API_KEY=ваш_ключ ./mvnw spring-boot:run
+docker compose up -d        # from the repository root
+DB_USER=edufix GEMINI_API_KEY=your_key ./mvnw spring-boot:run
 ```
 
-Если база уже была создана прошлой версией, новые таблица и колонка добавятся сами.
+If the database was created by an earlier version, the new table and column are added automatically.
 
 ## API
 
-| Метод и путь | Что делает |
+| Method and path | What it does |
 |---|---|
-| `GET /api/ping` | Проверка, что сервис жив |
-| `GET /api/tests` | Список тестов |
-| `POST /api/tests/{id}/start` | Начать попытку, вернуть вопросы без ответов |
-| `POST /api/attempts/{id}/heartbeat` | Сигнал от браузера. Нет 30 секунд: попытка аннулирована |
-| `POST /api/attempts/{id}/annul` | Аннулировать: вкладку закрыли или ушли со страницы |
-| `GET /api/attempts/{id}` | Статус и балл |
-| `POST /api/attempts/{id}/submit` | Отправить ответы. Второй раз: 409 |
-| `POST /api/problems/recognize` | Картинка в формулу LaTeX |
-| `POST /api/problems` | Задача текстом |
-| `GET /api/problems/{id}` | Получить задачу |
-| `POST /api/problems/{id}/hints?level=1..3` | Подсказка, следующий шаг, полное решение |
-| `GET /api/progress/errors-by-topic` | Ошибки по темам |
+| `GET /api/ping` | Check that the service is alive |
+| `GET /api/tests` | List of tests |
+| `POST /api/tests/{id}/start` | Start an attempt, return questions without answers |
+| `POST /api/attempts/{id}/heartbeat` | A signal from the browser. No signal for 30 seconds: the attempt is cancelled |
+| `POST /api/attempts/{id}/annul` | Cancel: the tab was closed or the student left the page |
+| `GET /api/attempts/{id}` | Status and score |
+| `POST /api/attempts/{id}/submit` | Submit the answers. The second time: 409 |
+| `POST /api/problems/recognize` | A picture into a LaTeX formula |
+| `POST /api/problems` | A problem as text |
+| `GET /api/problems/{id}` | Get a problem |
+| `POST /api/problems/{id}/hints?level=1..3` | A hint, the next step, the full solution |
+| `GET /api/progress/errors-by-topic` | Mistakes by topic |
 
-## Настройки
+## Settings
 
-| Переменная | По умолчанию | Зачем |
+| Variable | Default | Purpose |
 |---|---|---|
-| `DB_URL`, `DB_USER`, `DB_PASSWORD` | локальный PostgreSQL | База |
-| `GEMINI_API_KEY` | пусто | Ключ для локального запуска |
-| `GEMINI_KEY_PARAMETER` | пусто | Имя параметра SSM с ключом, задаёт Terraform |
-| `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL` | `gemini-3.5-flash-lite`, `gemini-3.8-flash` | Модели |
-| `AI_DAILY_LIMIT_PER_USER`, `AI_DAILY_LIMIT_TOTAL` | 40, 400 | Дневные лимиты ИИ |
-| `AUTH_ENABLED`, `JWK_SET_URI` | `false` | Вход через Cognito, когда появится пул пользователей |
-| `SPRING_PROFILES_ACTIVE` | пусто | `aws` включает `application-aws.yml` |
+| `DB_URL`, `DB_USER`, `DB_PASSWORD` | local PostgreSQL | Database |
+| `GEMINI_API_KEY` | empty | Key for a local run |
+| `GEMINI_KEY_PARAMETER` | empty | Name of the SSM parameter with the key, set by Terraform |
+| `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL` | `gemini-3.5-flash-lite`, `gemini-3.8-flash` | Models |
+| `AI_DAILY_LIMIT_PER_USER`, `AI_DAILY_LIMIT_TOTAL` | 40, 400 | Daily AI limits |
+| `AUTH_ENABLED`, `JWK_SET_URI` | `false` | Login through Cognito, when a user pool appears |
+| `SPRING_PROFILES_ACTIVE` | empty | `aws` turns on `application-aws.yml` |

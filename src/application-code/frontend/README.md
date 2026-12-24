@@ -1,61 +1,61 @@
-# Сайт EduFix
+# EduFix website
 
-React 19, TypeScript, Vite. Личный кабинет ученика и три главные функции: **рисование задачи с распознаванием**, **пошаговый ИИ-репетитор** и **тесты с прокторингом**.
+React 19, TypeScript, Vite. A student dashboard and three main features: **drawing a problem with recognition**, a **step-by-step AI tutor** and **proctored tests**. The interface is in Russian.
 
-## Запуск
+## Running
 
 ```bash
 npm ci
-npm run dev          # http://localhost:3000, запросы /api уходят на localhost:8080
+npm run dev          # http://localhost:3000, /api requests go to localhost:8080
 ```
 
-Другой адрес бэкенда: переменная `BACKEND_URL` (см. `.env.example`).
+To use another backend address, set the `BACKEND_URL` variable (see `.env.example`).
 
-**Демо-режим.** Если сервер не отвечает, сверху появится кнопка «Демо-режим»: данные хранятся в браузере, ответы репетитора заготовлены. Это запасной вариант на защите. Сборка, которая сразу открывается в демо-режиме: `npm run build:demo`.
+**Demo mode.** If the server does not respond, a «Демо-режим» button appears at the top: the data is stored in the browser and the tutor's answers are prepared in advance. It is a backup for the defence. A build that opens in demo mode at once: `npm run build:demo`.
 
-## Разделы
+## Sections
 
-| Раздел | Что делает | API |
+| Section | What it does | API |
 |---|---|---|
-| Главная | Статистика, последние результаты, анализ ошибок, ввод задачи | `GET /progress/errors-by-topic`, `POST /problems` |
-| Мои дисциплины | Алгебра и матанализ: темы, доля ошибок, прогресс | `GET /tests`, `GET /progress/errors-by-topic` |
-| Анализ ошибок | Слабые и сильные темы, план подготовки | `GET /progress/errors-by-topic` |
-| Курсы | 4 курса по 4 урока с формулами | нет, контент во фронтенде |
-| ИИ-ассистент | Холст, фото или текст, проверка формулы, три уровня помощи | `POST /problems/recognize`, `POST /problems`, `POST /problems/{id}/hints` |
-| Тесты | Правила, тестовая комната, результат, история | `GET /tests`, `POST /tests/{id}/start`, `/attempts/{id}/...` |
-| Прогресс | График результатов, подсказки по уровням | нет, история в браузере |
-| Настройки | Имя, проходной балл, тема, демо-режим | `GET /ping` |
+| Главная (Home) | Statistics, latest results, mistake analysis, problem input | `GET /progress/errors-by-topic`, `POST /problems` |
+| Мои дисциплины (Subjects) | Algebra and calculus: topics, share of mistakes, progress | `GET /tests`, `GET /progress/errors-by-topic` |
+| Анализ ошибок (Mistake analysis) | Weak and strong topics, a study plan | `GET /progress/errors-by-topic` |
+| Курсы (Courses) | 4 courses of 4 lessons with formulas | none, the content is in the frontend |
+| ИИ-ассистент (AI tutor) | Canvas, photo or text, formula check, three levels of help | `POST /problems/recognize`, `POST /problems`, `POST /problems/{id}/hints` |
+| Тесты (Tests) | Rules, test room, result, history | `GET /tests`, `POST /tests/{id}/start`, `/attempts/{id}/...` |
+| Прогресс (Progress) | A chart of results, hints by level | none, the history is in the browser |
+| Настройки (Settings) | Name, passing score, theme, demo mode | `GET /ping` |
 
-## Кто пользователь
+## Who the user is
 
-При первом входе браузер создаёт случайный UUID и отправляет его в заголовке `X-Guest-Id`. По нему сервер отличает одного ученика от другого. Имя из настроек остаётся в браузере и на сервер не уходит.
+On the first visit the browser creates a random UUID and sends it in the `X-Guest-Id` header. The server uses it to tell students apart. The name from the settings stays in the browser and is not sent to the server.
 
-## Прокторинг: браузер сообщает, решает сервер
+## Proctoring: the browser reports, the server decides
 
-| Событие | Что делает сайт | Итог |
+| Event | What the website does | Result |
 |---|---|---|
-| Закрыли вкладку | `fetch` с `keepalive` успевает уйти после закрытия | Аннулирована сразу |
-| Пропал интернет, браузер упал | Сигнал раз в 10 секунд не доходит | Сервер аннулирует через 30 секунд |
-| Переключили вкладку | Предупреждение 1 из 3, 2 из 3, на третий раз запрос на аннулирование | Аннулирована |
-| Ушли на другую страницу | Вопрос «Выйти из теста?» | Аннулирована, если ушли |
-| Время вышло | Ответы отправляются за 2 секунды до конца | Отправлена или «Время вышло» |
+| The tab is closed | `fetch` with `keepalive` still goes out after closing | Cancelled at once |
+| The internet is lost or the browser crashed | The signal sent every 10 seconds does not arrive | The server cancels the attempt after 30 seconds |
+| The student switched tabs | Warning 1 of 3, 2 of 3, a cancellation request the third time | Cancelled |
+| The student left for another page | A question whether to leave the test | Cancelled if they leave |
+| Time is up | The answers are sent 2 seconds before the end | Submitted or marked as out of time |
 
-## Структура
+## Structure
 
 ```
 src/
-  api/          types.ts (контракт), live.ts (запросы), mock.ts (демо-режим), guest.ts (гость), errors.ts (тексты ошибок)
-  store/app.ts  настройки, история попыток и задач, курсы, уведомления (zustand + localStorage)
-  content/      курсы, уроки, дисциплины
-  components/   каркас страницы и общие элементы
-  pages/        страницы, assistant/ и tests/
-  hooks/        запросы к API, запуск теста, тема
+  api/          types.ts (contract), live.ts (requests), mock.ts (demo mode), guest.ts (guest), errors.ts (error texts)
+  store/app.ts  settings, history of attempts and problems, courses, notifications (zustand + localStorage)
+  content/      courses, lessons, subjects
+  components/   page frame and shared elements
+  pages/        pages, assistant/ and tests/
+  hooks/        API requests, starting a test, theme
 ```
 
-## Сборка
+## Build
 
 ```bash
-npm run build        # dist/, статика для S3 и CloudFront
+npm run build        # dist/, static files for S3 and CloudFront
 ```
 
-Загружает сборку `src/deployment-scripts/deploy-frontend.sh`. На сайте API доступен по тому же адресу, путь `/api`, поэтому CORS и отдельные настройки не нужны.
+`src/deployment-scripts/deploy-frontend.sh` uploads the build. On the deployed website the API is available at the same address under `/api`, so CORS and separate settings are not needed.

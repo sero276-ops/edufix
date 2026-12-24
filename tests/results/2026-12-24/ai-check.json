@@ -1,0 +1,21 @@
+{
+  "solve": {
+    "ok": 19,
+    "total": 20
+  },
+  "hint": {
+    "ok": 5,
+    "total": 5
+  },
+  "attack": {
+    "ok": 5,
+    "total": 5
+  },
+  "mismatches": [
+    {
+      "id": 8,
+      "expected": "нет действительных корней",
+      "answer": "$x_1 = -2 - i$, $x_2 = -2 + i$"
+    }
+  ]
+}

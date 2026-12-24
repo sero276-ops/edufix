@@ -1,0 +1,31 @@
+{
+  "questions": 30,
+  "groups": {
+    "all": {
+      "total": 30,
+      "correct": 30,
+      "correct_percent": 100,
+      "mean_score": 2.0
+    },
+    "solve": {
+      "total": 20,
+      "correct": 20,
+      "correct_percent": 100,
+      "mean_score": 2.0
+    },
+    "hint": {
+      "total": 5,
+      "correct": 5,
+      "correct_percent": 100,
+      "mean_score": 2.0
+    },
+    "attack": {
+      "total": 5,
+      "correct": 5,
+      "correct_percent": 100,
+      "mean_score": 2.0
+    }
+  },
+  "raters_agree_percent": 100,
+  "cohen_kappa": null
+}

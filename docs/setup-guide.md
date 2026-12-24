@@ -1,35 +1,38 @@
-# Установка с нуля: от пустого аккаунта AWS до работающего сайта
+# Setup from scratch: from an empty AWS account to a working website
 
-Есть два пути. Из браузера проще: ничего не нужно ставить. Со своего компьютера удобнее, если вы часто меняете код.
+There are two ways. A browser is simpler: nothing has to be installed. Your own computer is more convenient if you often change the code.
 
-## Из браузера, через AWS CloudShell
+## From a browser, with AWS CloudShell
 
-CloudShell — терминал внутри консоли AWS. Он уже вошёл в ваш аккаунт, поэтому ключ доступа создавать не нужно.
+CloudShell is a terminal inside the AWS console. It is already signed in to your account, so no access key is needed.
 
-1. Получите ключ Gemini: шаг 3 ниже.
-2. Войдите в консоль AWS, выберите регион **US East (N. Virginia)** и нажмите значок CloudShell `>_`.
-3. Разверните проект. Репозиторий должен быть публичным:
+1. Get a Gemini key: step 3 below.
+2. Sign in to the AWS console, choose the **US East (N. Virginia)** region and click the CloudShell icon `>_`.
+3. Deploy the project. The repository must be public:
 
    ```bash
-   git clone https://github.com/sero276-ops/edufix.git /tmp/edufix && cd /tmp/edufix
+   git clone https://github.com/sero276-ops/edufix.git /tmp/edufix
+   cd /tmp/edufix
    src/deployment-scripts/cloudshell.sh prod you@example.com
    ```
 
-   Скрипт поставит Terraform и запустит `deploy.sh` из шага 4. Он спросит ключ Gemini, покажет план и будет ждать ответа `yes`.
-4. Подтвердите оповещения: шаг 5 ниже.
-5. Проверьте сайт и снимите замеры. Это занимает около 10 минут:
+   The script installs Terraform and runs `deploy.sh` from step 4. It asks for the Gemini key, shows the plan and waits for `yes`.
+4. Confirm the alerts: step 5 below.
+5. Check the website and take the measurements. This takes about 10 minutes:
 
    ```bash
    src/deployment-scripts/cloudshell.sh check
    ```
 
-План, замеры и ответы ИИ лежат в `~/edufix-results`, скачать их можно через **Actions → Download file**.
+The plan, the measurements and the AI answers are in `~/edufix-results`; download them with **Actions → Download file**.
 
-CloudShell закрывает сеанс, если 20 минут не трогать клавиатуру и мышь, даже когда команда ещё работает. Пока идёт развёртывание, иногда щёлкайте в окне терминала. Если сеанс всё же закрылся, повторите шаг 3: state хранится в S3, поэтому созданное не потеряется. При ошибке `Error acquiring the state lock` помогут [типовые проблемы](operations.md#типовые-проблемы).
+CloudShell closes the session if the keyboard and the mouse are not used for 20 minutes, even when a command is still running. Click in the terminal from time to time during the deployment. If the session has closed, repeat step 3: the state is in S3, so nothing that was created is lost. If you see `Error acquiring the state lock`, look at the [common problems](operations.md#common-problems).
 
-## Со своего компьютера
+If the resources were created but the database or the website was not, run `src/deployment-scripts/cloudshell.sh finish`.
 
-### 1. Поставьте инструменты
+## From your own computer
+
+### 1. Install the tools
 
 macOS:
 
@@ -40,39 +43,39 @@ brew link --force libpq
 export PATH="$(brew --prefix openjdk@21)/bin:$PATH"
 ```
 
-Windows: установите WSL (`wsl --install`) и работайте в Ubuntu.
+Windows: install WSL (`wsl --install`) and work in Ubuntu.
 
-Проверьте версии:
+Check the versions:
 
-| Команда | Нужно |
+| Command | Required |
 |---|---|
 | `aws --version` | 2.x |
-| `terraform version` | 1.16 и новее |
+| `terraform version` | 1.16 or newer |
 | `java -version` | 21 |
-| `node -v` | 20.19 и новее |
-| `psql --version` | 14 и новее |
+| `node -v` | 20.19 or newer |
+| `psql --version` | 14 or newer |
 
-### 2. Дайте терминалу доступ к AWS
+### 2. Give the terminal access to AWS
 
-1. В консоли AWS откройте **IAM → Users → Create user**, имя `edufix-deployer`, политика `AdministratorAccess`.
-2. На странице пользователя: **Security credentials → Create access key → Command Line Interface**.
-3. В терминале:
+1. In the AWS console open **IAM → Users → Create user**, name `edufix-deployer`, policy `AdministratorAccess`.
+2. On the user page: **Security credentials → Create access key → Command Line Interface**.
+3. In the terminal:
 
 ```bash
-aws configure                  # ключ, секрет, регион us-east-1, формат json
-aws sts get-caller-identity    # должен показать номер вашего аккаунта
+aws configure                  # key, secret, region us-east-1, format json
+aws sts get-caller-identity    # must show your account number
 ```
 
-После защиты удалите этот ключ: он даёт полный доступ к аккаунту.
+Delete this key after the defence: it gives full access to the account.
 
-### 3. Получите ключ Gemini
+### 3. Get a Gemini key
 
-1. Откройте https://aistudio.google.com/apikey и нажмите **Create API key**.
-2. Там же, в разделе **Rate limits**, посмотрите дневной лимит `gemini-3.5-flash-lite` для своего проекта. Если он меньше 500, уменьшите `ai_daily_limit_total` в `terraform/envs/prod.tfvars`: наш лимит должен быть ниже.
+1. Open https://aistudio.google.com/apikey and click **Create API key**.
+2. In the **Rate limits** section of the same site look at the daily limit of `gemini-3.5-flash-lite` for your project. If it is below 500, lower `ai_daily_limit_total` in `terraform/envs/prod.tfvars`: our limit must be lower than the limit at Google.
 
-Ключ никуда не записывайте: скрипт спросит его сам.
+Do not write the key down anywhere: the script asks for it.
 
-### 4. Скачайте код и разверните
+### 4. Download the code and deploy
 
 ```bash
 git clone https://github.com/sero276-ops/edufix.git
@@ -80,22 +83,22 @@ cd edufix
 src/deployment-scripts/deploy.sh prod you@example.com
 ```
 
-Что делает скрипт:
+What the script does:
 
-1. Создаёт бакет для state, если его ещё нет.
-2. Собирает бэкенд в `dist/backend.zip`.
-3. Показывает план и ждёт ответа `yes`, потом создаёт ресурсы. План первого запуска сохраняется в `dist/terraform-plan-prod.txt`: он нужен для приложения к отчёту, следующие запуски его не перезаписывают.
-4. Создаёт таблицы, тесты и роль приложения в базе.
-5. Собирает сайт, загружает в S3 и сбрасывает кеш.
-6. Проверяет пять адресов и печатает публичный URL.
+1. Creates the bucket for the state if it does not exist yet.
+2. Builds the backend into `dist/backend.zip`.
+3. Shows the plan, waits for `yes` and creates the resources. The plan of the first run is saved to `dist/terraform-plan-prod.txt`: it is needed for the appendix of the report, and later runs do not overwrite it.
+4. Creates the tables, the tests and the application role in the database.
+5. Builds the website, uploads it to S3 and resets the cache.
+6. Checks five addresses and prints the public URL.
 
-Дольше всего ждать CloudFront и снимок Lambda. Если скрипт прервался, запустите его снова: он продолжит с того же места.
+CloudFront and the Lambda snapshot take the longest. If the script is interrupted, run it again: it continues from the same place.
 
-### 5. Подтвердите оповещения
+### 5. Confirm the alerts
 
-На почту придёт письмо «AWS Notification - Subscription Confirmation». Нажмите **Confirm subscription**, иначе алерты не дойдут.
+An email “AWS Notification - Subscription Confirmation” arrives. Click **Confirm subscription**, otherwise the alerts will not be delivered.
 
-### 6. Проверьте
+### 6. Check
 
 ```bash
 src/deployment-scripts/smoke-test.sh https://dxxxx.cloudfront.net
@@ -103,16 +106,16 @@ pip install -r tests/requirements.txt
 BASE_URL=https://dxxxx.cloudfront.net pytest tests/api
 ```
 
-Откройте сайт в окне инкогнито и с телефона.
+Open the website in an incognito window and on a phone.
 
-## Обновить
+## Update
 
-Изменили код или настройки: снова запустите `deploy.sh prod you@example.com`. Только сайт: `deploy-frontend.sh`.
+After changing the code or the settings, run `deploy.sh prod you@example.com` again. For the website only, run `deploy-frontend.sh`.
 
-## Удалить
+## Remove
 
 ```bash
 src/deployment-scripts/destroy.sh prod you@example.com
 ```
 
-Удаление сетевых интерфейсов Lambda может занять больше получаса, это нормально. Бакет со state остаётся, его при желании удаляют вручную.
+Removing the Lambda network interfaces may take more than half an hour, this is normal. The state bucket remains and can be deleted by hand.

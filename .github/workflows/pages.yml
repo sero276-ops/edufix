@@ -1,11 +1,8 @@
-# Демо-версия сайта на GitHub Pages: работает без сервера, данные хранятся в браузере.
-# Это запасной адрес на случай, если облако недоступно. Основной сайт разворачивает человек скриптом deploy.sh.
+# Demo version of the website on GitHub Pages: it works without a server and keeps the data in the browser.
+# A backup address in case the cloud is unavailable. Started by hand after Settings → Pages → Source: GitHub Actions.
 name: Demo site
 
 on:
-  push:
-    branches: [main]
-    paths: ["src/application-code/frontend/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:
