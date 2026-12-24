@@ -1,0 +1,27 @@
+# Секреты и state: в репозиторий не попадают никогда
+.env
+.env.local
+*.pem
+*.tfstate
+*.tfstate.*
+*.tfplan
+**/.terraform/*
+crash.log
+# .terraform.lock.hcl коммитим: он закрепляет версии провайдеров
+
+# Сборка
+dist/
+dist-demo/
+node_modules/
+target/
+
+# Тесты
+__pycache__/
+.pytest_cache/
+
+# Система и редакторы
+.DS_Store
+.idea/
+.vscode/
+*.iml
+*.log

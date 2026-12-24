@@ -1,0 +1,9 @@
+# Проверка на секреты: gitleaks detect --config .gitleaks.toml
+[extend]
+useDefault = true
+
+[[rules]]
+id = "gemini-api-key"
+description = "Ключ Google Gemini"
+regex = '''AIza[0-9A-Za-z_\-]{35}'''
+keywords = ["AIza"]
