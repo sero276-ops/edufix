@@ -18,6 +18,13 @@ export PATH="$TOOLS/node/node_modules/.bin:$TOOLS/bin:$PATH"
 export AWS_REGION=us-east-1 AWS_DEFAULT_REGION=us-east-1
 export npm_config_cache="$TOOLS/npm" MAVEN_USER_HOME="$TOOLS/m2" MAVEN_ARGS="-Dmaven.repo.local=$TOOLS/m2/repository"
 
+# В CloudShell Terraform может не быть или он может быть старым
+terraform_is_new() {
+  local current
+  current="$(terraform version -json 2>/dev/null | sed -nE 's/.*"terraform_version": *"([^"]+)".*/\1/p')"
+  [ -n "$current" ] && [ "$(printf '%s\n' 1.16.0 "$current" | sort -V | head -n 1)" = 1.16.0 ]
+}
+
 install_terraform() {
   local arch base file
   case "$(uname -m)" in aarch64 | arm64) arch=arm64 ;; *) arch=amd64 ;; esac
@@ -29,13 +36,14 @@ install_terraform() {
   curl -fsSL "$base/terraform_${TERRAFORM_VERSION}_SHA256SUMS" | grep " $file\$" | sha256sum -c --quiet -
   unzip -qo "$file" terraform -d bin
   rm "$file"
+  hash -r
   cd "$ROOT"
 }
 
 node_is_new() { node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 22 || (a === 22 && b >= 12) || (a === 20 && b >= 19) ? 0 : 1)' 2>/dev/null; }
 
 deploy() {
-  command -v terraform >/dev/null || install_terraform
+  terraform_is_new || install_terraform
   command -v javac >/dev/null || sudo dnf install -y -q java-21-amazon-corretto-devel
   node_is_new || { echo "Ставлю Node.js 24"; npm install --silent --no-audit --no-fund --prefix "$TOOLS/node" node@24; }
   local start=$SECONDS
