@@ -1,0 +1,15 @@
+# База для локального запуска: docker compose up -d
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: edufix
+      POSTGRES_USER: edufix
+      POSTGRES_HOST_AUTH_METHOD: trust # только для своего компьютера
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - db:/var/lib/postgresql/data
+
+volumes:
+  db:

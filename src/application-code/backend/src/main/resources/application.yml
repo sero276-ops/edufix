@@ -1,9 +1,11 @@
+# Настройки по умолчанию рассчитаны на локальный запуск.
+# В Google Cloud поверх них включается профиль cloud (application-cloud.yml).
 spring:
   datasource:
-    # Postgres, установленный через brew: пользователь = имя на маке, пароля нет
-    url: jdbc:postgresql://localhost:5432/edufix
-    username: dsskrms21
-    password: ""
+    # Postgres, установленный через brew: пользователь = имя на компьютере, пароля нет
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/edufix}
+    username: ${DB_USER:${user.name}}
+    password: ${DB_PASSWORD:}
   sql:
     init:
       mode: always
@@ -11,14 +13,26 @@ spring:
     oauth2:
       resourceserver:
         jwt:
-          # заглушка, подставить настоящий Cognito User Pool ID
-          jwk-set-uri: https://cognito-idp.us-east-1.amazonaws.com/POOL_ID/.well-known/jwks.json
+          # ключи Firebase Authentication: понадобятся, когда app.auth.enabled=true
+          jwk-set-uri: ${JWK_SET_URI:https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com}
+
+server:
+  error:
+    include-message: always   # фронтенд показывает текст из ResponseStatusException
 
 app:
   auth:
-    enabled: false   # true, когда будет настоящий Cognito
+    enabled: ${AUTH_ENABLED:false}   # true, когда появится вход по почте
+  ai:
+    # Своя квота ниже бесплатного лимита Gemini, чтобы один посетитель не исчерпал его за всех
+    daily-limit-per-user: ${AI_DAILY_LIMIT_PER_USER:40}
+    daily-limit-total: ${AI_DAILY_LIMIT_TOTAL:400}
 
 gemini:
-  key: ${GEMINI_API_KEY:}
-  model: gemini-2.5-flash
-  fallback-model: gemini-2.5-flash-lite
+  key: ${GEMINI_API_KEY:}   # в облаке Cloud Run подставляет ключ из Secret Manager
+  model: ${GEMINI_MODEL:gemini-3.5-flash-lite}
+  fallback-model: ${GEMINI_FALLBACK_MODEL:gemini-3.8-flash}
+  base-url: ${GEMINI_BASE_URL:https://generativelanguage.googleapis.com}   # в тестах подменяется заглушкой
+  connect-timeout: 3s
+  # Две попытки по 12 с укладываются в 35 с, после которых Cloud Run обрывает ответ
+  read-timeout: 12s

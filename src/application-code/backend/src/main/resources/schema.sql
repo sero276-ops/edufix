@@ -1,8 +1,8 @@
--- Aurora DSQL-совместимо: UUID вместо SERIAL, без FOREIGN KEY
+-- PostgreSQL 16 и новее. Запускать повторно безопасно: существующие таблицы и строки не меняются.
 
 CREATE TABLE IF NOT EXISTS users (
     id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    cognito_sub TEXT NOT NULL,
+    external_id TEXT NOT NULL UNIQUE,   -- guest:<UUID> или sub из токена
     name        TEXT,
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -21,8 +21,12 @@ CREATE TABLE IF NOT EXISTS hints (
     problem_id UUID NOT NULL,
     level      INT NOT NULL,
     content    TEXT NOT NULL,
-    verified   BOOLEAN NOT NULL DEFAULT false
+    verified   BOOLEAN NOT NULL DEFAULT false,
+    created_at TIMESTAMPTZ
 );
+
+-- Для баз, созданных до появления created_at
+ALTER TABLE hints ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ;
 
 CREATE TABLE IF NOT EXISTS topic_progress (
     user_id    UUID NOT NULL,
@@ -66,3 +70,17 @@ CREATE TABLE IF NOT EXISTS answers (
     value       TEXT,
     is_correct  BOOLEAN
 );
+
+-- Сколько раз пользователь обратился к ИИ за день (защита бесплатной квоты)
+CREATE TABLE IF NOT EXISTS ai_usage (
+    user_id UUID NOT NULL,
+    day     DATE NOT NULL,
+    calls   INT NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, day)
+);
+
+-- Поиск по пользователю, попытке и задаче без просмотра всей таблицы
+CREATE INDEX IF NOT EXISTS attempts_user_idx ON attempts (user_id);
+CREATE INDEX IF NOT EXISTS answers_attempt_idx ON answers (attempt_id);
+CREATE INDEX IF NOT EXISTS hints_problem_idx ON hints (problem_id);
+CREATE INDEX IF NOT EXISTS ai_usage_day_idx ON ai_usage (day);

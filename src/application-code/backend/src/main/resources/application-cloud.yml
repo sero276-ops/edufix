@@ -1,0 +1,22 @@
+# Профиль для Cloud Run: SPRING_PROFILES_ACTIVE=cloud
+spring:
+  datasource:
+    hikari:
+      # 3 копии по 5 подключений: база на маленькой машине принимает 50
+      maximum-pool-size: 5
+      minimum-idle: 1
+      connection-timeout: 8s
+      max-lifetime: 10m
+      # База перезапускается: сервис всё равно стартует и подключится, когда она ответит
+      initialization-fail-timeout: -1
+  sql:
+    init:
+      mode: never   # таблицы создаёт сама машина с базой при старте
+
+server:
+  shutdown: graceful   # перед остановкой копия дописывает начатые ответы
+
+logging:
+  level:
+    root: INFO
+    com.zaxxer.hikari: WARN
