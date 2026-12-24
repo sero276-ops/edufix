@@ -1,0 +1,47 @@
+# Проверка развёрнутого сайта снаружи: тесты API, браузер, ответы ИИ на контрольный набор.
+# Запускается вручную или при выпуске версии. Доступа к AWS не нужно: проверяем то, что видит посетитель.
+name: Live check
+
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: Адрес сайта
+        default: https://d1dbgpdw78rzc7.cloudfront.net
+  push:
+    tags: ["v*", "check-*"]
+
+permissions:
+  contents: read
+
+env:
+  BASE_URL: ${{ inputs.url || 'https://d1dbgpdw78rzc7.cloudfront.net' }}
+
+jobs:
+  live:
+    name: Сайт в облаке
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install -q -r tests/requirements.txt && playwright install --with-deps chromium
+      - name: Адреса отвечают
+        run: src/deployment-scripts/smoke-test.sh "$BASE_URL"
+      - name: Тесты API
+        run: pytest tests/api -v
+      - name: Тесты в браузере
+        if: ${{ !cancelled() }}
+        run: pytest tests/e2e -v
+      - name: Ответы ИИ на 30 запросов
+        if: ${{ !cancelled() }}
+        run: python tests/ai-eval/run_eval.py "$BASE_URL"
+      - name: Ответы для проверяющих
+        if: ${{ !cancelled() }}
+        run: gzip -9c tests/results/ai-eval.csv | base64 -w 120
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: ai-eval
+          path: tests/results/ai-eval.csv
