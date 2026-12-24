@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   backend:
-    name: Бэкенд и тесты API
+    name: Бэкенд, сайт и тесты
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -49,6 +49,23 @@ jobs:
         env:
           FAKE_GEMINI_URL: http://localhost:9090
         run: pytest tests/api -v
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: src/application-code/frontend/package-lock.json
+      - name: Сборка и запуск сайта
+        working-directory: src/application-code/frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          npx vite preview > /dev/null 2>&1 &
+          timeout 90 sh -c 'until curl -sf localhost:3000/api/tests > /dev/null; do sleep 1; done'
+      - name: Тесты в браузере
+        run: |
+          pip install -q -r tests/requirements.txt
+          playwright install --with-deps chromium
+          BASE_URL=http://localhost:3000 pytest tests/e2e -v
       - if: failure()
         run: tail -n 100 backend.log
 
@@ -73,22 +90,6 @@ jobs:
         run: |
           ./run.sh > app.log 2>&1 &
           timeout 60 sh -c 'until curl -sf localhost:8080/api/ping; do sleep 1; done' || { cat app.log; exit 1; }
-
-  frontend:
-    name: Фронтенд
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: src/application-code/frontend
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "24"
-          cache: npm
-          cache-dependency-path: src/application-code/frontend/package-lock.json
-      - run: npm ci
-      - run: npm run build
 
   terraform:
     name: Terraform
