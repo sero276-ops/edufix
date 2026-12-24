@@ -19,9 +19,14 @@ done
 ACCOUNT="$(aws sts get-caller-identity --query Account --output text)"
 BUCKET="edufix-tfstate-$ACCOUNT"
 
-if [ -z "${TF_VAR_gemini_api_key:-}" ]; then
-  read -rsp "Ключ Gemini API (на экране не виден): " TF_VAR_gemini_api_key
-  echo
+if aws ssm get-parameter --region "${AWS_REGION:-us-east-1}" --name "/edufix/$ENVIRONMENT/gemini-api-key" > /dev/null 2>&1; then
+  echo "Ключ Gemini уже сохранён. Сменить его: src/deployment-scripts/gemini-key.sh $ENVIRONMENT"
+  TF_VAR_gemini_api_key=unchanged
+elif [ -z "${TF_VAR_gemini_api_key:-}" ]; then
+  # shellcheck source=gemini-key.sh
+  source "$SCRIPTS/gemini-key.sh"
+  ask_gemini_key
+  TF_VAR_gemini_api_key="$GEMINI_KEY"
 fi
 export TF_VAR_gemini_api_key TF_VAR_alert_email="$EMAIL"
 
