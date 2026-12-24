@@ -40,7 +40,7 @@ gemini_call model=gemini-3.5-flash-lite mode=HINT prompt=v2 outcome=ok status=20
 |---|---|---|
 | Сайт открывается, API отвечает 500, в логах `permission denied` или `role "edufix_app" does not exist` | Не создана роль в базе | `src/deployment-scripts/init-db.sh` |
 | API отвечает 500 после пересоздания Lambda, в логах `access denied` от DSQL | У новой IAM-роли другой ARN | Снова `init-db.sh`: он свяжет роль с базой |
-| Подсказки отвечают 502, в логах `outcome=error status=403` | Неверный или отозванный ключ Gemini | Создать новый ключ и записать его, см. «Смена ключа» |
+| Подсказки отвечают 502, в логах `outcome=error status=400` или `403` | Неверный или отозванный ключ Gemini | Записать ключ заново: `src/deployment-scripts/gemini-key.sh prod` |
 | Подсказки отвечают 429 «Дневной лимит» | Исчерпана наша квота | `ai_daily_limit_total` в `envs/prod.tfvars`, но не выше лимита в AI Studio |
 | Подсказки отвечают 429 «Лимит бесплатных запросов» | Больше 15 запросов в минуту к Gemini | Подождать минуту. На защите не просить всех нажать кнопку сразу |
 | В логах `Connection timed out` при обращении к Gemini, SSM или базе | Нет выхода по IPv6: сеть или регион его не поддерживают | В `envs/prod.tfvars` поставить `enable_vpc = false` и применить. Lambda выйдет через сеть AWS |
@@ -61,7 +61,7 @@ aws lambda update-alias --function-name edufix-prod-api --name live --function-v
 
 Следующий `terraform apply` снова укажет на последнюю версию, поэтому ошибку нужно исправить в коде.
 
-**Смена ключа Gemini.** В `envs/prod.tfvars` добавьте `gemini_key_version = 2` (потом 3 и так далее) и запустите `deploy.sh`: он спросит новый ключ. Lambda прочитает его в течение 10 минут. Старый ключ удалите в AI Studio.
+**Смена ключа Gemini.** Запустите `src/deployment-scripts/gemini-key.sh prod`: он спросит ключ, проверит его у Google и запишет в Parameter Store. Lambda прочитает его в течение 10 минут. Старый ключ удалите в AI Studio.
 
 **Сменить модель.** `gemini_model` в `envs/prod.tfvars` и `deploy.sh`. После смены повторите оценку ответов: `docs/testing.md`.
 
