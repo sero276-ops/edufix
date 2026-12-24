@@ -15,6 +15,16 @@ SWITCH = """state => {
   document.dispatchEvent(new Event('visibilitychange'));
 }"""
 
+# «2x + 5 = 17» от руки: линии из точек, ширина строки 5.1, высота цифры 1. Настоящий Gemini это читает
+HANDWRITING = [
+    [(0, .25), (.1, .05), (.3, 0), (.5, .08), (.55, .25), (.45, .45), (.2, .75), (0, 1), (.6, 1)],
+    [(.8, .4), (1.3, 1)], [(1.3, .4), (.8, 1)],
+    [(1.85, .35), (1.85, .85)], [(1.6, .6), (2.1, .6)],
+    [(2.9, 0), (2.5, 0), (2.45, .42), (2.7, .36), (2.9, .5), (2.95, .7), (2.8, .95), (2.55, 1), (2.4, .9)],
+    [(3.2, .5), (3.7, .5)], [(3.2, .72), (3.7, .72)],
+    [(4, .2), (4.2, 0), (4.2, 1)], [(4.5, 0), (5.05, 0), (4.7, 1)],
+]
+
 
 @pytest.fixture(scope="session")
 def browser():
@@ -55,13 +65,19 @@ def test_u2_draw_to_solve(page):
     canvas = page.get_by_label("Холст для рукописной задачи")
     canvas.scroll_into_view_if_needed()
     box = canvas.bounding_box()
-    for dx in (60, 140, 220):
-        page.mouse.move(box["x"] + dx, box["y"] + 60)
+    unit = box["width"] * 0.8 / 5.1
+    for line in HANDWRITING:
+        points = [(box["x"] + box["width"] * 0.1 + x * unit, box["y"] + box["height"] * 0.35 + y * unit * 1.3) for x, y in line]
+        page.mouse.move(*points[0])
         page.mouse.down()
-        page.mouse.move(box["x"] + dx + 40, box["y"] + 130, steps=6)
+        for point in points[1:]:
+            page.mouse.move(*point, steps=4)
         page.mouse.up()
     page.get_by_role("button", name="Распознать", exact=True).click()
-    page.get_by_role("button", name="Всё верно — к разбору").click(timeout=40_000)
+    confirm = page.get_by_role("button", name="Всё верно — к разбору")
+    confirm.wait_for(timeout=40_000)
+    expect(page.locator("main, body").first).to_contain_text("17")   # распозналась та же задача, что нарисована
+    confirm.click()
     page.locator(".level-btn").first.click()
     expect(page.locator(".hint-card:not(.thinking)")).to_have_count(1, timeout=40_000)
 

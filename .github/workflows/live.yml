@@ -36,7 +36,7 @@ jobs:
         run: pytest tests/e2e -v
       - name: Ответы ИИ на 30 запросов
         if: ${{ !cancelled() }}
-        run: python tests/ai-eval/run_eval.py "$BASE_URL"
+        run: python tests/ai-eval/run_eval.py "$BASE_URL" && python tests/ai-eval/check_answers.py
       - name: Ответы для проверяющих
         if: ${{ !cancelled() }}
         run: gzip -9c tests/results/ai-eval.csv | base64 -w 120

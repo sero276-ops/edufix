@@ -143,7 +143,7 @@ public class GeminiClient {
     private boolean worthRetry(RestClientException e) {
         if (e instanceof RestClientResponseException r) {
             int code = r.getStatusCode().value();
-            if (code == 400 || code == 401 || code == 403) keys.forget();   // на неверный ключ Google отвечает 400
+            if (code == 401 || code == 403) keys.forget();
             return code == 404 || code == 429 || code >= 500;
         }
         return true;
