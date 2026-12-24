@@ -25,7 +25,9 @@ case "$(run -At -c "SELECT * FROM sys.iam_pg_role_mappings")" in
   *"$ROLE_ARN"*) ;;
   *) run -c "AWS IAM GRANT edufix_app TO '$ROLE_ARN'" ;;
 esac
-run -c "GRANT USAGE ON SCHEMA public TO edufix_app"
-run -c "GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA public TO edufix_app"
+# Схема public видна всем ролям и так, а GRANT USAGE на неё DSQL запрещает: это системный объект
+for table in $(run -At -c "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind = 'r'"); do
+  run -c "GRANT SELECT, INSERT, UPDATE ON $table TO edufix_app"
+done
 
 echo "Тестов в базе: $(run -At -c 'SELECT count(*) FROM tests')"

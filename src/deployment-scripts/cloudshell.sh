@@ -4,6 +4,7 @@
 #   git clone https://github.com/sero276-ops/edufix.git /tmp/edufix && cd /tmp/edufix
 #   src/deployment-scripts/cloudshell.sh prod you@example.com   # развернуть
 #   src/deployment-scripts/cloudshell.sh check                  # проверить, замерить, собрать ответы ИИ
+#   src/deployment-scripts/cloudshell.sh finish                 # ресурсы созданы, а база или сайт нет: доделать
 #
 # В CloudShell есть AWS CLI, Java 21, Node.js и psql, не хватает только Terraform.
 # Домашняя папка там 1 ГБ, поэтому собираем в /tmp, а результаты копируем в ~/edufix-results.
@@ -42,15 +43,33 @@ install_terraform() {
 
 node_is_new() { node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 22 || (a === 22 && b >= 12) || (a === 20 && b >= 19) ? 0 : 1)' 2>/dev/null; }
 
-deploy() {
+install_tools() {
   terraform_is_new || install_terraform
   command -v javac >/dev/null || sudo dnf install -y -q java-21-amazon-corretto-devel
   node_is_new || { echo "Ставлю Node.js 24"; npm install --silent --no-audit --no-fund --prefix "$TOOLS/node" node@24; }
-  local start=$SECONDS
-  "$SCRIPTS/deploy.sh" "$@"
+}
+
+save() {
   terraform -chdir="$ROOT/terraform" output -raw site_url > "$RESULTS/site-url.txt"
   cp "$ROOT"/dist/terraform-plan-*.txt "$RESULTS/"
-  echo "Заняло минут: $(((SECONDS - start + 59) / 60))" | tee "$RESULTS/deploy-time.txt"
+}
+
+deploy() {
+  install_tools
+  local start=$SECONDS
+  "$SCRIPTS/deploy.sh" "$@"
+  save
+  echo "Заняло минут: $(((SECONDS - start + 59) / 60))" | tee -a "$RESULTS/deploy-time.txt"
+}
+
+finish() {
+  install_tools
+  save
+  "$SCRIPTS/init-db.sh"
+  "$SCRIPTS/deploy-frontend.sh"
+  "$SCRIPTS/smoke-test.sh" "$(cat "$RESULTS/site-url.txt")"
+  echo
+  echo "Сайт: $(cat "$RESULTS/site-url.txt")"
 }
 
 check() {
@@ -69,7 +88,8 @@ check() {
 case "${1:-}" in
   dev | prod) deploy "$@" ;;
   check) check "${2:-}" ;;
-  *) sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  finish) finish ;;
+  *) sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac
 (cd "$HOME" && rm -f edufix-results.zip && zip -qr edufix-results.zip edufix-results)
 echo
