@@ -1,0 +1,60 @@
+#!/bin/bash
+# Выполняется при каждом старте машины с базой. Повторный запуск безопасен.
+# Версия таблиц: ${revision}
+set -euo pipefail
+
+DISK=/dev/disk/by-id/google-pgdata
+DATA=/mnt/disks/pgdata
+IMAGE=${postgres_image}
+
+meta() { curl -fsS -H "Metadata-Flavor: Google" "http://metadata.google.internal/computeMetadata/v1/instance/$1"; }
+
+# Сеть, права или реестр могут быть готовы не сразу: пробуем до пяти минут
+retry() {
+  for _ in $(seq 60); do
+    "$@" && return 0
+    sleep 5
+  done
+  echo "edufix-db: не вышло: $1" >&2
+  return 1
+}
+
+password() {
+  local token
+  token=$(meta service-accounts/default/token | sed -E 's/.*"access_token": *"([^"]+)".*/\1/')
+  PASSWORD=$(curl -fsS -H "Authorization: Bearer $token" "https://secretmanager.googleapis.com/v1/${secret}/versions/latest:access" |
+    sed -nE 's/.*"data": *"([^"]+)".*/\1/p' | base64 -d)
+  [ -n "$PASSWORD" ]
+}
+
+# 1. Диск с данными. Форматируем только новый
+blkid "$DISK" > /dev/null || mkfs.ext4 -q -m 0 "$DISK"
+mkdir -p "$DATA"
+mountpoint -q "$DATA" || mount -o discard,nosuid,nodev "$DISK" "$DATA"
+
+# 2. PostgreSQL. Входящие на порт 5432 открываем в самой системе, кому можно, решает правило сети
+iptables -w -C INPUT -p tcp --dport 5432 -j ACCEPT 2> /dev/null || iptables -w -A INPUT -p tcp --dport 5432 -j ACCEPT
+retry docker pull -q "$IMAGE"
+docker rm -f postgres > /dev/null 2>&1 || true
+docker run -d --name postgres --restart unless-stopped --network host --shm-size 128m \
+  -e POSTGRES_DB=edufix -e POSTGRES_PASSWORD="$(head -c 24 /dev/urandom | base64)" \
+  -e PGDATA=/var/lib/postgresql/data/pg -v "$DATA:/var/lib/postgresql/data" \
+  "$IMAGE" -c max_connections=50 -c shared_buffers=128MB > /dev/null
+# Проверяем по TCP: во время первой настройки сервер отвечает только через сокет
+retry docker exec postgres pg_isready -q -h 127.0.0.1 -U postgres -d edufix
+
+# 3. Таблицы, тесты и роль приложения: читает и пишет строки, но не меняет таблицы
+sql() { docker exec -i postgres psql -q -v ON_ERROR_STOP=1 -U postgres -d edufix; }
+meta attributes/schema-sql | sql
+meta attributes/data-sql | sql
+retry password
+{
+  echo "\\set password '$PASSWORD'"
+  cat << 'SQL'
+SELECT 'CREATE ROLE edufix_app LOGIN' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'edufix_app') \gexec
+ALTER ROLE edufix_app PASSWORD :'password';
+GRANT USAGE ON SCHEMA public TO edufix_app;
+GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA public TO edufix_app;
+SQL
+} | sql
+echo "edufix-db: готово"
