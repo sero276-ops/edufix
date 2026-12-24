@@ -1,8 +1,9 @@
--- PostgreSQL 16 и новее. Запускать повторно безопасно: существующие таблицы и строки не меняются.
+-- Совместимо и с PostgreSQL 16, и с Aurora DSQL:
+-- UUID вместо SERIAL, без FOREIGN KEY, одна DDL-команда на транзакцию.
 
 CREATE TABLE IF NOT EXISTS users (
     id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    external_id TEXT NOT NULL UNIQUE,   -- guest:<UUID> или sub из токена
+    cognito_sub TEXT NOT NULL,
     name        TEXT,
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -78,9 +79,3 @@ CREATE TABLE IF NOT EXISTS ai_usage (
     calls   INT NOT NULL DEFAULT 0,
     PRIMARY KEY (user_id, day)
 );
-
--- Поиск по пользователю, попытке и задаче без просмотра всей таблицы
-CREATE INDEX IF NOT EXISTS attempts_user_idx ON attempts (user_id);
-CREATE INDEX IF NOT EXISTS answers_attempt_idx ON answers (attempt_id);
-CREATE INDEX IF NOT EXISTS hints_problem_idx ON hints (problem_id);
-CREATE INDEX IF NOT EXISTS ai_usage_day_idx ON ai_usage (day);

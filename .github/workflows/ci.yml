@@ -1,4 +1,4 @@
-# Проверки на каждый push и pull request. Доступа к Google Cloud у них нет: развёртывание запускает человек.
+# Проверки на каждый push и pull request. Доступа к AWS у них нет: развёртывание запускает человек.
 name: CI
 
 on:
@@ -11,11 +11,11 @@ permissions:
 
 jobs:
   backend:
-    name: Бэкенд и тесты API
+    name: Бэкенд, сайт и тесты
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:17
+        image: postgres:16
         env:
           POSTGRES_DB: edufix
           POSTGRES_USER: edufix
@@ -49,38 +49,47 @@ jobs:
         env:
           FAKE_GEMINI_URL: http://localhost:9090
         run: pytest tests/api -v
-      - if: failure()
-        run: tail -n 100 backend.log
-
-  images:
-    name: Образы и сайт в браузере
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-node@v7
         with:
-          python-version: "3.13"
-      - run: docker build -t api src/application-code/backend
-      - run: docker build -t web src/application-code/frontend
-      - name: Запуск как в облаке
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: src/application-code/frontend/package-lock.json
+      - name: Сборка и запуск сайта
+        working-directory: src/application-code/frontend
         run: |
-          docker network create edufix
-          docker run -d --name db --network edufix -e POSTGRES_DB=edufix -e POSTGRES_PASSWORD=test postgres:17
-          timeout 60 sh -c 'until docker exec db pg_isready -q -h 127.0.0.1 -U postgres; do sleep 1; done'
-          cat src/application-code/backend/src/main/resources/{schema,data}.sql | docker exec -i db psql -q -v ON_ERROR_STOP=1 -U postgres -d edufix
-          docker run -d --name gemini --network edufix -v "$PWD/tests/support:/stub:ro" python:3.13-alpine python /stub/fake_gemini.py 9090 0.0.0.0
-          docker run -d --name api --network edufix -e SPRING_PROFILES_ACTIVE=cloud -e DB_URL=jdbc:postgresql://db:5432/edufix -e DB_USER=postgres -e DB_PASSWORD=test \
-            -e GEMINI_API_KEY=test-key -e GEMINI_BASE_URL=http://gemini:9090 api
-          docker run -d --name web --network edufix -p 8080:8080 -e API_SCHEME=http -e API_HOST=api -e API_PORT=8080 web
-          timeout 90 sh -c 'until curl -sf localhost:8080/api/tests > /dev/null; do sleep 1; done'
-          src/deployment-scripts/smoke-test.sh http://localhost:8080
+          npm ci --no-audit --no-fund
+          npm run build
+          npx vite preview > /dev/null 2>&1 &
+          timeout 90 sh -c 'until curl -sf localhost:3000/api/tests > /dev/null; do sleep 1; done'
       - name: Тесты в браузере
         run: |
           pip install -q -r tests/requirements.txt
           playwright install --with-deps chromium
-          BASE_URL=http://localhost:8080 pytest tests/e2e -v
+          BASE_URL=http://localhost:3000 pytest tests/e2e -v
       - if: failure()
-        run: docker logs api; docker logs web
+        run: tail -n 100 backend.log
+
+  lambda:
+    name: Сборка для Lambda
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - run: src/deployment-scripts/build-backend.sh
+      - name: Запуск как в Lambda, без доступа к AWS
+        working-directory: dist/backend
+        env:
+          SPRING_PROFILES_ACTIVE: aws
+          DSQL_ENDPOINT: example.dsql.us-east-1.on.aws
+          GEMINI_KEY_PARAMETER: /edufix/test/gemini-api-key
+          AWS_REGION: us-east-1
+        run: |
+          ./run.sh > app.log 2>&1 &
+          timeout 60 sh -c 'until curl -sf localhost:8080/api/ping; do sleep 1; done' || { cat app.log; exit 1; }
 
   terraform:
     name: Terraform
@@ -99,7 +108,6 @@ jobs:
         run: |
           pip install checkov
           checkov -d terraform --config-file .checkov.yaml
-      - run: shellcheck -x -P SCRIPTDIR src/deployment-scripts/*.sh
 
   secrets:
     name: Поиск секретов

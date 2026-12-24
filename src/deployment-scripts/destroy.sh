@@ -1,17 +1,16 @@
 #!/usr/bin/env bash
-# Удаляет окружение вместе с базой: src/deployment-scripts/destroy.sh dev you@example.com
-# Бакет со state и хранилище образов остаются. Весь проект целиком: gcloud projects delete PROJECT_ID
+# Удаляет все ресурсы окружения: ./destroy.sh dev you@example.com
+# Базу вернуть нельзя. Бакет со state остаётся.
 set -euo pipefail
-# shellcheck source=common.sh
-source "$(dirname "$0")/common.sh"
-ENVIRONMENT="${1:-}" EMAIL="${2:-}"
-case "$ENVIRONMENT" in dev | prod) ;; *) fail "запуск: $0 dev|prod почта" ;; esac
-[ -n "$EMAIL" ] || fail "укажите ту же почту, что при развёртывании"
-need gcloud curl unzip
-use_terraform
-use_project
-use_tfvars "$ENVIRONMENT" "$EMAIL"
-use_token
-export TF_VAR_gemini_api_key=unused TF_VAR_image_tag=unused
-tf_init "$ENVIRONMENT" > /dev/null
-terraform -chdir="$TF" destroy -var-file="envs/$ENVIRONMENT.tfvars"
+ENVIRONMENT="${1:-}"
+EMAIL="${2:-${TF_VAR_alert_email:-}}"
+case "$ENVIRONMENT" in dev | prod) ;; *) echo "Использование: $0 dev|prod почта" >&2; exit 1 ;; esac
+[ -n "$EMAIL" ] || { echo "Укажите почту, с которой разворачивали: $0 $ENVIRONMENT you@example.com" >&2; exit 1; }
+
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+ACCOUNT="$(aws sts get-caller-identity --query Account --output text)"
+export TF_VAR_gemini_api_key=unused TF_VAR_alert_email="$EMAIL"
+
+terraform -chdir="$ROOT/terraform" init -input=false -reconfigure \
+  -backend-config="envs/$ENVIRONMENT.s3.tfbackend" -backend-config="bucket=edufix-tfstate-$ACCOUNT"
+terraform -chdir="$ROOT/terraform" destroy -var-file="envs/$ENVIRONMENT.tfvars"

@@ -172,7 +172,7 @@ export function Settings() {
                 </span>
               </div>
               <div className="field">
-                <label htmlFor="token">JWT-токен (необязательно)</label>
+                <label htmlFor="token">JWT-токен Cognito (необязательно)</label>
                 <input id="token" className="input mono" type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder="пока app.auth.enabled=false" autoComplete="off" />
                 <span className="hint-text">Отправляется в заголовке Authorization: Bearer.</span>
               </div>

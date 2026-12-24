@@ -1,7 +1,7 @@
 """Проверки сайта в настоящем браузере (Playwright).
 
   pip install -r tests/requirements.txt && playwright install chromium
-  BASE_URL=https://edufix-prod-web-xxxx.run.app pytest tests/e2e
+  BASE_URL=https://dxxxx.cloudfront.net pytest tests/e2e
 """
 import os
 

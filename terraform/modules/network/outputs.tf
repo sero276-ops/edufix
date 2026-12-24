@@ -1,14 +1,14 @@
-output "network_id" {
-  description = "Сеть для Cloud Run."
-  value       = google_compute_network.this.id
+output "vpc_id" {
+  description = "Идентификатор VPC."
+  value       = aws_vpc.this.id
 }
 
-output "run_subnet_id" {
-  description = "Подсеть, из которой Cloud Run берёт адреса."
-  value       = google_compute_subnetwork.run.id
+output "private_subnet_ids" {
+  description = "Приватные подсети для Lambda."
+  value       = aws_subnet.private[*].id
 }
 
-output "db_subnet_id" {
-  description = "Подсеть машины с базой."
-  value       = google_compute_subnetwork.db.id
+output "lambda_security_group_id" {
+  description = "Группа безопасности Lambda."
+  value       = aws_security_group.lambda.id
 }

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Замер времени ответа развёрнутого сайта: p50, p95 и доля ошибок.
 
-  python3 tests/load/measure.py https://edufix-prod-web-xxxx.run.app
+  python3 tests/load/measure.py https://dxxxx.cloudfront.net
 
 Три серии:
-  site  50 открытий главной страницы
+  site  50 открытий главной страницы через CloudFront
   api   200 запросов к API без ИИ, 5 одновременных: список тестов, анализ ошибок, новая задача
   ai    50 подсказок репетитора по одной, с паузой: бесплатный Gemini принимает около 15 запросов в минуту
 

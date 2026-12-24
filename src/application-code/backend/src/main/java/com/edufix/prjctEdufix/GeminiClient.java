@@ -24,7 +24,7 @@ import java.util.Map;
  * один повтор на запасной: у неё отдельная бесплатная квота.
  *
  * Каждый вызов пишет в лог одну строку с моделью, временем и исходом, без текста задачи.
- * По этим строкам Cloud Monitoring считает вызовы и ошибки.
+ * По этим строкам CloudWatch считает метрики AiRequests и AiErrors.
  */
 @Component
 public class GeminiClient {
@@ -46,18 +46,18 @@ public class GeminiClient {
 
     private static final Logger log = LoggerFactory.getLogger(GeminiClient.class);
 
-    private final String key;
+    private final GeminiKey keys;
     private final String model;
     private final String fallback;
     private final RestClient http;
 
-    public GeminiClient(@Value("${gemini.key:}") String key,
+    public GeminiClient(GeminiKey keys,
                         @Value("${gemini.model}") String model,
                         @Value("${gemini.fallback-model}") String fallback,
                         @Value("${gemini.base-url:https://generativelanguage.googleapis.com}") String baseUrl,
                         @Value("${gemini.connect-timeout:3s}") Duration connectTimeout,
                         @Value("${gemini.read-timeout:12s}") Duration readTimeout) {
-        this.key = key.trim();
+        this.keys = keys;
         this.model = model;
         this.fallback = fallback;
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(
@@ -67,23 +67,24 @@ public class GeminiClient {
     }
 
     public String ask(Mode mode, String system, String prompt, String imageBase64, String mime) {
+        String key = keys.get();
         if (key.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Ключ Gemini не задан на сервере");
         }
         Map<String, Object> body = body(mode, system, prompt, imageBase64, mime);
         try {
-            return call(model, mode, body);
+            return call(model, key, mode, body);
         } catch (RestClientException e) {
             if (!worthRetry(e)) throw unavailable(e);
         }
         try {
-            return call(fallback, mode, body);
+            return call(fallback, key, mode, body);
         } catch (RestClientException e) {
             throw unavailable(e);
         }
     }
 
-    private String call(String m, Mode mode, Map<String, Object> body) {
+    private String call(String m, String key, Mode mode, Map<String, Object> body) {
         long start = System.nanoTime();
         String outcome = "error";
         String status = "-";
@@ -139,9 +140,10 @@ public class GeminiClient {
     }
 
     /** 400, 401, 403: неверны запрос или ключ, вторая модель ответит тем же. */
-    private static boolean worthRetry(RestClientException e) {
+    private boolean worthRetry(RestClientException e) {
         if (e instanceof RestClientResponseException r) {
             int code = r.getStatusCode().value();
+            if (code == 401 || code == 403) keys.forget();
             return code == 404 || code == 429 || code >= 500;
         }
         return true;
@@ -149,7 +151,6 @@ public class GeminiClient {
 
     private static ResponseStatusException unavailable(RestClientException e) {
         boolean quota = e instanceof RestClientResponseException r && r.getStatusCode().value() == 429;
-        log.warn("ai_unavailable quota={}", quota);   // по этой строке приходит оповещение
         return quota
                 ? new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
                         "Лимит бесплатных запросов к ИИ исчерпан. Попробуйте через минуту.")

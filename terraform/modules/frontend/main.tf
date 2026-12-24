@@ -1,82 +1,173 @@
-# Сайт: nginx в Cloud Run. Отдаёт сборку React, ограничивает частоту запросов и передаёт /api/* бэкенду.
-# Сайт и API живут на одном адресе, поэтому CORS не нужен. Вторая причина для nginx: балансировщик
-# Google с CDN стоил бы около 18 долларов в месяц даже без посетителей.
+# Сайт: закрытый бакет S3 за CloudFront. API живёт на том же домене по пути /api/*,
+# поэтому CORS не нужен, а пользователю достаточно одного адреса.
 
-# Отдельный аккаунт без единой роли: по умолчанию Cloud Run взял бы аккаунт с широкими правами
-resource "google_service_account" "web" {
-  account_id   = "${var.name}-web"
-  display_name = "EduFix website"
+data "aws_caller_identity" "current" {}
+
+data "aws_cloudfront_cache_policy" "optimized" {
+  name = "Managed-CachingOptimized"
 }
 
-resource "google_cloud_run_v2_service" "web" {
-  name                = "${var.name}-web"
-  location            = var.region
-  ingress             = "INGRESS_TRAFFIC_ALL"
-  deletion_protection = false
+data "aws_cloudfront_cache_policy" "disabled" {
+  name = "Managed-CachingDisabled"
+}
 
-  template {
-    service_account                  = google_service_account.web.email
-    execution_environment            = "EXECUTION_ENVIRONMENT_GEN1" # быстрее просыпается и работает на 256 МБ
-    timeout                          = "40s"
-    max_instance_request_concurrency = 80
+data "aws_cloudfront_origin_request_policy" "all_except_host" {
+  name = "Managed-AllViewerExceptHostHeader"
+}
 
-    # Лимиты частоты nginx считает в каждой копии отдельно, поэтому копия одна
-    scaling {
-      min_instance_count = 0
-      max_instance_count = 1
+# --- Бакет ---
+
+resource "aws_s3_bucket" "site" {
+  bucket        = "${var.name}-site-${data.aws_caller_identity.current.account_id}"
+  force_destroy = true # внутри только сборка сайта, её всегда можно загрузить заново
+}
+
+resource "aws_s3_bucket_public_access_block" "site" {
+  bucket = aws_s3_bucket.site.id
+
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+data "aws_iam_policy_document" "site" {
+  statement {
+    sid       = "AllowThisDistributionOnly"
+    actions   = ["s3:GetObject"]
+    resources = ["${aws_s3_bucket.site.arn}/*"]
+
+    principals {
+      type        = "Service"
+      identifiers = ["cloudfront.amazonaws.com"]
     }
 
-    # Бэкенд принимает запросы только из сети проекта
-    vpc_access {
-      egress = "ALL_TRAFFIC"
-
-      network_interfaces {
-        network    = var.network_id
-        subnetwork = var.subnet_id
-      }
+    condition {
+      test     = "StringEquals"
+      variable = "AWS:SourceArn"
+      values   = [aws_cloudfront_distribution.this.arn]
     }
-
-    containers {
-      image = var.image
-
-      ports {
-        container_port = 8080
-      }
-
-      resources {
-        limits            = { cpu = "1", memory = "256Mi" }
-        cpu_idle          = true
-        startup_cpu_boost = true
-      }
-
-      dynamic "env" {
-        for_each = {
-          API_HOST  = trimprefix(var.api_url, "https://")
-          API_RATE  = var.throttle.rate
-          API_BURST = var.throttle.burst
-          AI_RATE   = var.throttle.ai_rate
-          AI_BURST  = var.throttle.ai_burst
-        }
-
-        content {
-          name  = env.key
-          value = tostring(env.value)
-        }
-      }
-    }
-  }
-
-  # Новая версия сразу получает все запросы. Откат через gcloud действует до следующего apply
-  traffic {
-    type    = "TRAFFIC_TARGET_ALLOCATION_TYPE_LATEST"
-    percent = 100
   }
 }
 
-# Сайт открыт всем
-resource "google_cloud_run_v2_service_iam_member" "public" {
-  name     = google_cloud_run_v2_service.web.name
-  location = var.region
-  role     = "roles/run.invoker"
-  member   = "allUsers"
+resource "aws_s3_bucket_policy" "site" {
+  bucket = aws_s3_bucket.site.id
+  policy = data.aws_iam_policy_document.site.json
+
+  depends_on = [aws_s3_bucket_public_access_block.site]
+}
+
+# --- CloudFront ---
+
+resource "aws_cloudfront_origin_access_control" "site" {
+  name                              = var.name
+  description                       = "Only CloudFront can read the site bucket"
+  origin_access_control_origin_type = "s3"
+  signing_behavior                  = "always"
+  signing_protocol                  = "sigv4"
+}
+
+# Прямая ссылка /tests/... должна открывать index.html. Подмена ошибки 404 не подходит:
+# она действует на весь дистрибутив и ломала бы ответы API.
+resource "aws_cloudfront_function" "spa" {
+  name    = "${var.name}-spa"
+  comment = "Serve index.html for application routes"
+  runtime = "cloudfront-js-2.0"
+  code    = file("${path.module}/spa.js")
+}
+
+resource "aws_cloudfront_response_headers_policy" "security" {
+  name    = "${var.name}-security"
+  comment = "Security headers for the EduFix site"
+
+  security_headers_config {
+    content_security_policy {
+      content_security_policy = var.content_security_policy
+      override                = true
+    }
+
+    content_type_options {
+      override = true
+    }
+
+    frame_options {
+      frame_option = "DENY"
+      override     = true
+    }
+
+    referrer_policy {
+      referrer_policy = "strict-origin-when-cross-origin"
+      override        = true
+    }
+
+    strict_transport_security {
+      access_control_max_age_sec = 31536000
+      include_subdomains         = true
+      preload                    = true
+      override                   = true
+    }
+  }
+}
+
+resource "aws_cloudfront_distribution" "this" {
+  comment             = var.name
+  enabled             = true
+  is_ipv6_enabled     = true
+  http_version        = "http2and3"
+  default_root_object = "index.html"
+  price_class         = var.price_class
+
+  origin {
+    origin_id                = "site"
+    domain_name              = aws_s3_bucket.site.bucket_regional_domain_name
+    origin_access_control_id = aws_cloudfront_origin_access_control.site.id
+  }
+
+  origin {
+    origin_id   = "api"
+    domain_name = var.api_domain
+
+    custom_origin_config {
+      http_port              = 80
+      https_port             = 443
+      origin_protocol_policy = "https-only"
+      origin_ssl_protocols   = ["TLSv1.2"]
+      origin_read_timeout    = 35 # чуть больше 30 секунд API Gateway
+    }
+  }
+
+  default_cache_behavior {
+    target_origin_id           = "site"
+    viewer_protocol_policy     = "redirect-to-https"
+    allowed_methods            = ["GET", "HEAD"]
+    cached_methods             = ["GET", "HEAD"]
+    compress                   = true
+    cache_policy_id            = data.aws_cloudfront_cache_policy.optimized.id
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.security.id
+
+    function_association {
+      event_type   = "viewer-request"
+      function_arn = aws_cloudfront_function.spa.arn
+    }
+  }
+
+  ordered_cache_behavior {
+    path_pattern             = "/api/*"
+    target_origin_id         = "api"
+    viewer_protocol_policy   = "https-only"
+    allowed_methods          = ["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"]
+    cached_methods           = ["GET", "HEAD"]
+    cache_policy_id          = data.aws_cloudfront_cache_policy.disabled.id
+    origin_request_policy_id = data.aws_cloudfront_origin_request_policy.all_except_host.id
+  }
+
+  restrictions {
+    geo_restriction {
+      restriction_type = "none"
+    }
+  }
+
+  viewer_certificate {
+    cloudfront_default_certificate = true # адрес вида dxxxx.cloudfront.net
+  }
 }

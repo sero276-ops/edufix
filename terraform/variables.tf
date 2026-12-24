@@ -1,13 +1,3 @@
-variable "project_id" {
-  description = "ID проекта Google Cloud."
-  type        = string
-}
-
-variable "billing_account" {
-  description = "ID платёжного аккаунта, вида 0X0X0X-0X0X0X-0X0X0X. Нужен для бюджета."
-  type        = string
-}
-
 variable "environment" {
   description = "Окружение: dev или prod. Входит в имена и метки всех ресурсов."
   type        = string
@@ -18,36 +8,20 @@ variable "environment" {
   }
 }
 
-variable "region" {
-  description = "Регион. Бесплатная машина для базы есть только в этих трёх, us-east1 из них ближе всех к Казахстану."
+variable "aws_region" {
+  description = "Регион AWS."
   type        = string
-  default     = "us-east1"
-
-  validation {
-    condition     = contains(["us-east1", "us-central1", "us-west1"], var.region)
-    error_message = "Бесплатная e2-micro есть только в us-east1, us-central1 и us-west1."
-  }
-}
-
-variable "zone" {
-  description = "Зона для машины с базой, внутри региона."
-  type        = string
-  default     = "us-east1-b"
+  default     = "us-east-1"
 }
 
 variable "alert_email" {
-  description = "Почта для оповещений о сбоях и бюджете."
+  description = "Почта для оповещений CloudWatch и AWS Budgets. После apply нужно подтвердить подписку по ссылке из письма."
   type        = string
 
   validation {
     condition     = can(regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", var.alert_email))
     error_message = "alert_email должен быть адресом почты."
   }
-}
-
-variable "image_tag" {
-  description = "Метка образов api и web в Artifact Registry. Её задаёт deploy.sh: это номер коммита."
-  type        = string
 }
 
 # --- ИИ ---
@@ -89,32 +63,39 @@ variable "ai_daily_limit_total" {
   default     = 400
 }
 
-# --- Сеть и нагрузка ---
+# --- Бэкенд ---
 
-variable "cidr_block" {
-  description = "Диапазон IPv4 для подсетей, маска /20."
+variable "backend_package" {
+  description = "Путь к архиву бэкенда, который собирает src/deployment-scripts/build-backend.sh."
   type        = string
-  default     = "10.20.0.0/20"
-
-  validation {
-    condition     = endswith(var.cidr_block, "/20") && can(cidrhost(var.cidr_block, 0))
-    error_message = "cidr_block должен быть диапазоном с маской /20."
-  }
+  default     = "../dist/backend.zip"
 }
 
-variable "max_instances" {
-  description = "Сколько копий бэкенда может работать одновременно. Это и защита от лишних расходов."
+variable "lambda_memory_mb" {
+  description = "Память Lambda. Вместе с памятью растёт доля процессора: от 1769 МБ это целое ядро."
   type        = number
-  default     = 3
+  default     = 1769
 
   validation {
-    condition     = var.max_instances >= 1 && var.max_instances <= 8
-    error_message = "max_instances должен быть от 1 до 8: база принимает 50 подключений, по 5 на копию."
+    condition     = var.lambda_memory_mb >= 512 && var.lambda_memory_mb <= 3008
+    error_message = "lambda_memory_mb должен быть от 512 до 3008."
   }
 }
 
-variable "throttle" {
-  description = "Ограничение в nginx: запросов в секунду и допустимый всплеск. Для адресов ИИ отдельно."
+variable "enable_vpc" {
+  description = "Подключить Lambda к приватным подсетям своей VPC. false: Lambda работает в сети AWS без VPC."
+  type        = bool
+  default     = true
+}
+
+variable "vpc_cidr" {
+  description = "Диапазон IPv4 для VPC."
+  type        = string
+  default     = "10.20.0.0/16"
+}
+
+variable "api_throttle" {
+  description = "Ограничение API Gateway: запросов в секунду и допустимый всплеск. Для адресов ИИ отдельно."
   type = object({
     rate     = number
     burst    = number
@@ -131,26 +112,26 @@ variable "throttle" {
 
 # --- Данные и эксплуатация ---
 
-variable "db_password_version" {
-  description = "Увеличьте на 1, чтобы сменить пароль базы. Машина с базой пересоздастся, данные останутся."
+variable "deletion_protection" {
+  description = "Запретить удаление базы. Перед terraform destroy нужно выключить."
+  type        = bool
+  default     = false
+}
+
+variable "log_retention_days" {
+  description = "Сколько дней хранить логи CloudWatch."
   type        = number
-  default     = 1
-}
-
-variable "daily_snapshots" {
-  description = "Снимок диска с базой раз в сутки, хранится неделю."
-  type        = bool
-  default     = true
-}
-
-variable "log_uptime_checks" {
-  description = "Записывать в лог неудачные внешние проверки сайта."
-  type        = bool
-  default     = true
+  default     = 14
 }
 
 variable "monthly_budget_usd" {
-  description = "Месячный бюджет в долларах, при превышении которого приходит письмо."
+  description = "Месячный бюджет, при превышении которого приходит письмо."
   type        = number
   default     = 1
+}
+
+variable "cloudfront_price_class" {
+  description = "Набор точек CloudFront. PriceClass_200 включает Ближний Восток и Азию, они ближе к Казахстану."
+  type        = string
+  default     = "PriceClass_200"
 }

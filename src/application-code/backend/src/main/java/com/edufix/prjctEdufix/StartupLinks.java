@@ -6,7 +6,7 @@ import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
 @Component
-@Profile("!cloud")   // в облаке ссылки на localhost только засоряют лог
+@Profile("!aws")   // в Lambda ссылки на localhost только засоряют лог
 public class StartupLinks {
 
     @EventListener(ApplicationReadyEvent.class)

@@ -1,0 +1,25 @@
+# Профиль для AWS Lambda: SPRING_PROFILES_ACTIVE=aws
+spring:
+  datasource:
+    # Коннектор сам получает IAM-токен вместо пароля и включает TLS
+    url: jdbc:aws-dsql:postgresql://${DSQL_ENDPOINT}/postgres
+    username: ${DB_USER:edufix_app}
+    password: ""
+    driver-class-name: software.amazon.dsql.jdbc.DSQLConnector
+    hikari:
+      # Одна копия Lambda обрабатывает один запрос, большой пул не нужен.
+      # minimum-idle: 0, чтобы в снимок SnapStart не попали открытые соединения.
+      minimum-idle: 0
+      maximum-pool-size: 2
+      idle-timeout: 60000        # мс
+      max-lifetime: 3000000      # мс, 50 минут: DSQL закрывает соединение через 60
+      connection-timeout: 8000   # мс
+      validation-timeout: 1000   # мс
+  sql:
+    init:
+      mode: never                # таблицы создаёт src/deployment-scripts/init-db.sh
+
+logging:
+  level:
+    root: INFO
+    com.zaxxer.hikari: WARN

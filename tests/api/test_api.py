@@ -1,7 +1,7 @@
 """Проверки API через HTTP. Одни и те же тесты идут локально, в CI и на развёрнутом сайте.
 
   pytest tests/api                                          # http://localhost:8080
-  BASE_URL=https://edufix-prod-web-xxxx.run.app pytest tests/api    # живой сайт
+  BASE_URL=https://dxxxx.cloudfront.net pytest tests/api    # живой сайт
 """
 import base64
 import time
