@@ -1,5 +1,6 @@
 # Проверка развёрнутого сайта снаружи: тесты API, браузер, ответы ИИ на контрольный набор.
-# Запускается вручную или при выпуске версии. Доступа к AWS не нужно: проверяем то, что видит посетитель.
+# Запускается вручную или при выпуске версии (тогда без набора из 30 запросов к ИИ, чтобы не тратить дневной лимит).
+# Доступа к AWS не нужно: проверяем то, что видит посетитель.
 name: Live check
 
 on:
@@ -39,13 +40,13 @@ jobs:
         if: ${{ !cancelled() }}
         run: pytest tests/e2e -v
       - name: Ответы ИИ на 30 запросов
-        if: ${{ !cancelled() && inputs.ai != false }}
+        if: ${{ !cancelled() && inputs.ai }}
         run: python tests/ai-eval/run_eval.py "$BASE_URL" && python tests/ai-eval/check_answers.py
       - name: Ответы для проверяющих
-        if: ${{ !cancelled() && inputs.ai != false }}
+        if: ${{ !cancelled() && inputs.ai }}
         run: gzip -9c tests/results/ai-eval.csv | base64 -w 120
       - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() && inputs.ai != false }}
+        if: ${{ !cancelled() && inputs.ai }}
         with:
           name: ai-eval
           path: tests/results/ai-eval.csv
