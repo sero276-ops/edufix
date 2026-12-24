@@ -1,7 +1,5 @@
 package com.edufix.prjctEdufix;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -16,8 +14,6 @@ import java.util.UUID;
  */
 @Component
 public class AiQuota {
-
-    private static final Logger log = LoggerFactory.getLogger(AiQuota.class);
 
     private final JdbcClient jdbc;
     private final DbRetry retry;
@@ -53,15 +49,6 @@ public class AiQuota {
         if (updated == 0) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
                     "Вы использовали все подсказки на сегодня (" + perUser + "). Продолжим завтра.");
-        }
-        warn(all + 1);
-    }
-
-    /** Строка в логе, по которой приходит оповещение. Пишем пять раз: при одновременных запросах ровно 80% можно проскочить. */
-    private void warn(long used) {
-        long from = Math.round(total * 0.8);
-        if (used >= from && used < from + 5) {
-            log.warn("ai_quota_80 used={} limit={}", used, total);
         }
     }
 }

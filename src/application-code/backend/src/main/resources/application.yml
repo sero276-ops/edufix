@@ -1,5 +1,5 @@
 # Настройки по умолчанию рассчитаны на локальный запуск.
-# В Google Cloud поверх них включается профиль cloud (application-cloud.yml).
+# В AWS поверх них включается профиль aws (application-aws.yml).
 spring:
   datasource:
     # Postgres, установленный через brew: пользователь = имя на компьютере, пароля нет
@@ -13,25 +13,26 @@ spring:
     oauth2:
       resourceserver:
         jwt:
-          # ключи Firebase Authentication: понадобятся, когда app.auth.enabled=true
-          jwk-set-uri: ${JWK_SET_URI:https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com}
+          # заглушка: нужен настоящий Cognito User Pool ID, когда app.auth.enabled=true
+          jwk-set-uri: ${JWK_SET_URI:https://cognito-idp.us-east-1.amazonaws.com/POOL_ID/.well-known/jwks.json}
   web:
     error:
       include-message: always   # фронтенд показывает текст из ResponseStatusException
 
 app:
   auth:
-    enabled: ${AUTH_ENABLED:false}   # true, когда появится вход по почте
+    enabled: ${AUTH_ENABLED:false}   # true, когда будет настоящий Cognito
   ai:
     # Своя квота ниже бесплатного лимита Gemini, чтобы один посетитель не исчерпал его за всех
     daily-limit-per-user: ${AI_DAILY_LIMIT_PER_USER:40}
     daily-limit-total: ${AI_DAILY_LIMIT_TOTAL:400}
 
 gemini:
-  key: ${GEMINI_API_KEY:}   # в облаке Cloud Run подставляет ключ из Secret Manager
+  key: ${GEMINI_API_KEY:}                     # локально: ключ из переменной окружения
+  key-parameter: ${GEMINI_KEY_PARAMETER:}     # в AWS: имя параметра в SSM Parameter Store
   model: ${GEMINI_MODEL:gemini-3.5-flash-lite}
   fallback-model: ${GEMINI_FALLBACK_MODEL:gemini-3.8-flash}
   base-url: ${GEMINI_BASE_URL:https://generativelanguage.googleapis.com}   # в тестах подменяется заглушкой
   connect-timeout: 3s
-  # Две попытки по 12 с укладываются в 35 с, после которых Cloud Run обрывает ответ
+  # Две попытки по 12 с укладываются в 30 с, после которых API Gateway обрывает ответ
   read-timeout: 12s

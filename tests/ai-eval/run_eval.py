@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Шаг 1 оценки ИИ: собирает ответы репетитора на 30 тестовых запросов.
 
-  python3 tests/ai-eval/run_eval.py https://edufix-prod-web-xxxx.run.app
+  python3 tests/ai-eval/run_eval.py https://dxxxx.cloudfront.net
 
 Ответы попадают в tests/results/ai-eval.csv (открывается в Excel и Numbers).
 Два человека независимо ставят оценки 0, 1 или 2 в колонки rater1 и rater2,

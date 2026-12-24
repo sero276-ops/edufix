@@ -12,7 +12,7 @@ import java.util.UUID;
 
 /**
  * Определяет текущего пользователя:
- *  1) JWT от службы входа: берём sub из токена;
+ *  1) JWT от Cognito: берём sub из токена;
  *  2) заголовок X-Guest-Id: случайный UUID, который браузер создал при первом входе;
  *  3) ничего нет: demo-user (curl и локальная отладка).
  * Пользователь автоматически создаётся в таблице users при первом обращении.
@@ -34,7 +34,7 @@ public class CurrentUser {
 
     public UUID id() {
         String sub = subject();
-        return jdbc.sql("SELECT id FROM users WHERE external_id = :s")
+        return jdbc.sql("SELECT id FROM users WHERE cognito_sub = :s")
                 .param("s", sub)
                 .query(UUID.class)
                 .optional()
@@ -60,7 +60,7 @@ public class CurrentUser {
     /** id считаем из sub, поэтому два одновременных первых запроса не создадут двух пользователей. */
     private UUID create(String sub) {
         UUID id = UUID.nameUUIDFromBytes(sub.getBytes(StandardCharsets.UTF_8));
-        retry.run(() -> jdbc.sql("INSERT INTO users(id, external_id, name) VALUES (:id, :s, :s) ON CONFLICT (id) DO NOTHING")
+        retry.run(() -> jdbc.sql("INSERT INTO users(id, cognito_sub, name) VALUES (:id, :s, :s) ON CONFLICT (id) DO NOTHING")
                 .param("id", id)
                 .param("s", sub)
                 .update());

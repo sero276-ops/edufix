@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Быстрая проверка развёрнутого сайта: ./smoke-test.sh https://edufix-prod-web-xxxx.run.app
+# Быстрая проверка развёрнутого сайта: ./smoke-test.sh https://dxxxx.cloudfront.net
 set -euo pipefail
 URL="${1:?Укажите адрес сайта}"
 URL="${URL%/}"

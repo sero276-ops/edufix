@@ -1,46 +1,31 @@
 variable "name" {
-  description = "Префикс имён ресурсов."
-  type        = string
-}
-
-variable "project_id" {
-  description = "ID проекта Google Cloud."
-  type        = string
-}
-
-variable "billing_account" {
-  description = "Платёжный аккаунт, к которому привязан бюджет."
+  description = "Префикс имён, например edufix-prod."
   type        = string
 }
 
 variable "alert_email" {
-  description = "Почта для оповещений."
+  description = "Куда присылать оповещения."
   type        = string
 }
 
-variable "site_url" {
-  description = "Публичный адрес сайта."
+variable "api_id" {
+  description = "Идентификатор HTTP API."
   type        = string
 }
 
-variable "web_service" {
-  description = "Имя сервиса сайта в Cloud Run."
+variable "function_name" {
+  description = "Имя Lambda."
   type        = string
 }
 
-variable "api_service" {
-  description = "Имя сервиса бэкенда в Cloud Run."
+variable "function_log_group" {
+  description = "Группа логов Lambda."
   type        = string
 }
 
-variable "db_instance" {
-  description = "Имя машины с базой."
-  type        = string
-}
-
-variable "log_uptime_checks" {
-  description = "Записывать в лог неудачные проверки сайта."
-  type        = bool
+variable "ai_daily_limit_total" {
+  description = "Дневная квота ИИ: алерт срабатывает на 80 процентах."
+  type        = number
 }
 
 variable "monthly_budget_usd" {

@@ -1,44 +1,38 @@
 locals {
-  name     = "edufix-${var.environment}"
-  registry = "${var.region}-docker.pkg.dev/${var.project_id}/edufix"
-  sql      = "${path.root}/../src/application-code/backend/src/main/resources"
-  db_tag   = "${local.name}-db" # по этой метке правила сети находят машину с базой
+  name = "edufix-${var.environment}"
 }
 
 module "network" {
   source = "./modules/network"
+  count  = var.enable_vpc ? 1 : 0
 
   name       = local.name
-  cidr_block = var.cidr_block
-  db_tag     = local.db_tag
+  cidr_block = var.vpc_cidr
 }
 
 module "database" {
   source = "./modules/database"
 
-  name             = local.name
-  zone             = var.zone
-  subnet_id        = module.network.db_subnet_id
-  network_tag      = local.db_tag
-  schema_file      = "${local.sql}/schema.sql"
-  data_file        = "${local.sql}/data.sql"
-  password_version = var.db_password_version
-  daily_snapshots  = var.daily_snapshots
+  name                = local.name
+  deletion_protection = var.deletion_protection
 }
 
 module "api" {
   source = "./modules/api"
 
-  name          = local.name
-  region        = var.region
-  image         = "${local.registry}/api:${var.image_tag}"
-  network_id    = module.network.network_id
-  subnet_id     = module.network.run_subnet_id
-  max_instances = var.max_instances
+  name            = local.name
+  backend_package = var.backend_package
+  memory_mb       = var.lambda_memory_mb
+
+  # Нет VPC: null, и Lambda остаётся в сети AWS
+  vpc_config = var.enable_vpc ? {
+    subnet_ids         = module.network[0].private_subnet_ids
+    security_group_ids = [module.network[0].lambda_security_group_id]
+  } : null
 
   database = {
-    address         = module.database.address
-    password_secret = module.database.password_secret
+    endpoint = module.database.endpoint
+    arn      = module.database.arn
   }
 
   gemini_api_key          = var.gemini_api_key
@@ -47,31 +41,27 @@ module "api" {
   gemini_fallback_model   = var.gemini_fallback_model
   ai_daily_limit_per_user = var.ai_daily_limit_per_user
   ai_daily_limit_total    = var.ai_daily_limit_total
+
+  throttle           = var.api_throttle
+  log_retention_days = var.log_retention_days
 }
 
 module "frontend" {
   source = "./modules/frontend"
 
-  name       = local.name
-  region     = var.region
-  image      = "${local.registry}/web:${var.image_tag}"
-  network_id = module.network.network_id
-  subnet_id  = module.network.run_subnet_id
-  api_url    = module.api.url
-  throttle   = var.throttle
+  name        = local.name
+  api_domain  = module.api.api_domain
+  price_class = var.cloudfront_price_class
 }
 
 module "observability" {
   source = "./modules/observability"
 
-  name               = local.name
-  project_id         = var.project_id
-  billing_account    = var.billing_account
-  alert_email        = var.alert_email
-  site_url           = module.frontend.url
-  web_service        = module.frontend.service_name
-  api_service        = module.api.service_name
-  db_instance        = module.database.instance_name
-  log_uptime_checks  = var.log_uptime_checks
-  monthly_budget_usd = var.monthly_budget_usd
+  name                 = local.name
+  alert_email          = var.alert_email
+  api_id               = module.api.api_id
+  function_name        = module.api.function_name
+  function_log_group   = module.api.function_log_group
+  ai_daily_limit_total = var.ai_daily_limit_total
+  monthly_budget_usd   = var.monthly_budget_usd
 }

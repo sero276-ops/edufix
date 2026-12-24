@@ -7,7 +7,7 @@ function base() {
   return useApp.getState().settings.apiBase.replace(/\/+$/, '');
 }
 
-/** Кто делает запрос: JWT, если он есть, иначе идентификатор гостя. */
+/** Кто делает запрос: JWT от Cognito, если он есть, иначе идентификатор гостя. */
 function authHeader(): Record<string, string> {
   const token = useApp.getState().settings.token.trim();
   return token ? { Authorization: `Bearer ${token}` } : { 'X-Guest-Id': guestId() };

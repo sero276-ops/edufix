@@ -1,5 +1,4 @@
 import os
-import time
 import uuid
 
 import pytest
@@ -20,11 +19,7 @@ class Guest:
         return self.s.get(BASE + path, timeout=40, **kw)
 
     def post(self, path, json=None, **kw):
-        r = self.s.post(BASE + path, json=json, timeout=40, **kw)
-        if r.status_code == 429 and "сразу" in r.text:   # лимит частоты nginx: ждём, как просит сообщение
-            time.sleep(3)
-            r = self.s.post(BASE + path, json=json, timeout=40, **kw)
-        return r
+        return self.s.post(BASE + path, json=json, timeout=40, **kw)
 
 
 @pytest.fixture
