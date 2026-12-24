@@ -1,0 +1,39 @@
+# Демо-версия сайта на GitHub Pages: работает без сервера, данные хранятся в браузере.
+# Это запасной адрес на случай, если облако недоступно. Основной сайт разворачивает человек скриптом deploy.sh.
+name: Demo site
+
+on:
+  push:
+    branches: [main]
+    paths: ["src/application-code/frontend/**", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+
+jobs:
+  demo:
+    name: Демо-сайт
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: src/application-code/frontend/package-lock.json
+      - working-directory: src/application-code/frontend
+        run: npm ci --no-audit --no-fund && npm run build:demo
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: src/application-code/frontend/dist-demo
+      - id: deploy
+        uses: actions/deploy-pages@v5
