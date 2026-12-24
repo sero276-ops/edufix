@@ -15,10 +15,9 @@ spring:
         jwt:
           # ключи Firebase Authentication: понадобятся, когда app.auth.enabled=true
           jwk-set-uri: ${JWK_SET_URI:https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com}
-
-server:
-  error:
-    include-message: always   # фронтенд показывает текст из ResponseStatusException
+  web:
+    error:
+      include-message: always   # фронтенд показывает текст из ResponseStatusException
 
 app:
   auth:
